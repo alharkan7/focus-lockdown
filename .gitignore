@@ -1,0 +1,29 @@
+# Secrets & local machine config
+.env
+*.keystore
+*.jks
+signal-browser/local.properties
+signal-browser/secrets.properties
+
+# Gradle & Android build outputs
+signal-browser/.gradle/
+signal-browser/build/
+signal-browser/app/build/
+signal-browser/.idea/
+*.iml
+.DS_Store
+__pycache__/
+*.pyc
+.venv/
+vendor/
+
+# macOS Swift build outputs, generated secrets & lockdown artifacts
+macos/.build/
+macos/dist/
+macos/SignalBrowserMac/Sources/SignalBrowserMac/GeneratedSecrets.swift
+macos/SignalBrowserMac/Sources/SignalBrowserMac/Resources/criteria.json
+macos/SignalBrowserMac/Sources/SignalBrowserMac/Resources/blocklist.json
+macos/SignalDaemon/.build/
+macos/SignalBrowserMac/.build/
+
+

@@ -1,0 +1,29 @@
+provider: jev # jev | openrouter | gemini
+fallback_provider: openrouter
+jev_model: jev-latest
+openrouter_model: google/gemini-3.8-flash
+gemini_model: gemini-3.8-flash
+show_topic_badge: false
+
+thresholds:
+  min_relevance: 0.20
+  borderline_floor: 0.10
+  max_noise: 0.55
+  min_signal_score: 0.40
+  allow_matching_topic: true
+  escalate_borderline: false
+
+topics:
+  AI: Artificial intelligence, LLMs, machine learning, agents, neural networks, AI tools or demos
+  Science: Physics, biology, chemistry, mathematics, neuroscience, scientific discoveries
+  Research: Academic papers, preprints, benchmarks, experiments, technical explainers
+  Tech: Software engineering, coding, systems, startups, developer tools, hardware, tech news
+  Other: Everything else outside AI, science, research, and technology
+
+signal_criteria:
+  - Low signal, superficial filler, clickbait, meme, or spam
+  - Medium signal, interesting update, useful link, commentary, or practical demo
+  - High signal, deep technical insight, original research, or thorough engineering breakdown
+
+include_instructions: AI, machine learning, science, research, software engineering, developer tools, tech news, or educational content
+exclude_instructions: Drama, politics, ragebait, celebrity gossip, mindless memes, clickbait, or shallow engagement farming

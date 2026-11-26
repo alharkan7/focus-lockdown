@@ -1,0 +1,69 @@
+banned_packages:
+  - com.twitter.android
+  - com.instagram.android
+  - com.zhiliaoapp.musically
+  - com.google.android.youtube
+  - app.revanced.android.youtube
+  - com.revanced.net.revancedmanager
+  - com.mi.globalbrowser
+  - com.android.browser
+  # Optional: uncomment to also block standalone Grok
+  # - ai.x.grok
+
+global_dns_blocks: # Pushed to NextDNS API when NEXTDNS_API_KEY & NEXTDNS_PROFILE_ID are set in .env
+  - instagram.com
+  - tiktok.com
+  - reddit.com
+  - redd.it
+  # Pirated movie/TV streaming sites (streamzy.org & common variants/alternatives)
+  - streamzy.org
+  - streamzy.tv
+  - streamzy.to
+  - streamzy.io
+  - fmovies.to
+  - fmoviesz.to
+  - fmovies24.to
+  - hdtoday.tv
+  - hdtoday.cc
+  - hdtodayz.to
+  - flixhq.to
+  - sflix.to
+  - hurawatch.cc
+  - hurawatchz.to
+  - soap2day.to
+  - soap2dayx.to
+  - lookmovie2.to
+  - bflix.to
+  - bflixhd.to
+  - moviesjoy.is
+  - moviesjoy.to
+  - myflixerz.to
+  - himovies.sx
+  - dopebox.to
+  - cineb.rs
+  - cineby.app
+  - cineby.ru
+  - braflix.ru
+  - braflix.video
+  - hydrahd.com
+  - hydrahd.me
+  - 123moviesfree.net
+  - gomovies.sx
+  - yesmovies.ag
+  - vidsrc.to
+  - vidsrc.me
+  - vidsrc.xyz
+  - lk21official.cc
+  - layarkaca21.org
+  - idlix.net
+  - rebahin.org
+
+vpn_per_app_blocks: # Enforced by Always-On Lockdown VPN for all apps except exempted_packages
+  - x.com
+  - twitter.com
+  - youtube.com
+  - youtu.be
+  - googlevideo.com
+
+exempted_packages:
+  - com.focus.signalbrowser

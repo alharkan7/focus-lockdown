@@ -73,22 +73,45 @@
           display: none !important;
         }
 
-        /* Distraction UI elements on X (hide parent nav flex-1 wrapper too so remaining icons stay symmetrical) */
-        nav > div:has(> a[href="/explore"]),
-        nav > div:has(> a[href^="/explore?"]),
+        /* Distraction UI elements on X (keep Search /explore visible; hide Grok & Premium parent flex-1 wrappers so 4 icons stay symmetrical) */
         nav > div:has(> a[href="/i/grok"]),
         nav > div:has(> a[href^="/i/grok"]),
         nav > div:has(> a[href="/i/premium_sign_up"]),
-        a[href="/explore"],
-        a[href^="/explore?"],
+        /* Hide X's 5-slot sliding glass-blob highlighter (misaligned when Grok is hidden -> 4 visible tabs) */
+        nav:has(a[href="/home"]) > span.pointer-events-none,
         a[href="/i/grok"],
         a[href^="/i/grok"],
         a[href="/i/premium_sign_up"],
         [data-testid="sidebarColumn"],
         [aria-label="Timeline: Trending now"],
+        [aria-label="Timeline: Explore"],
         aside[aria-label="Who to follow"],
         [data-testid="placementTracking"],
         [data-testid="promotedIndicator"] {
+          display: none !important;
+        }
+
+        /* Ensure the 4 visible nav items distribute evenly (25% each) and highlight cleanly in place */
+        nav:has(a[href="/home"]) > div {
+          flex: 1 1 0% !important;
+        }
+        nav:has(a[href="/home"]) > div > a[aria-current="page"],
+        nav:has(a[href="/home"]) > div > a.sb-nav-active {
+          background: rgba(255, 255, 255, 0.14) !important;
+          border-radius: 9999px !important;
+        }
+
+        /* Block X's TikTok/Reels-style continuous vertical video swipe feed while keeping the opened video playable */
+        [class*="snap-y"]:has(video),
+        [data-testid*="immersive"]:has(video),
+        .sb-reel-locked {
+          overflow-y: hidden !important;
+          scroll-snap-type: none !important;
+          overscroll-behavior-y: none !important;
+          touch-action: pan-x pinch-zoom !important;
+        }
+        [class*="snap-y"]:has(video) > :nth-child(n+2),
+        .sb-reel-slide-blocked {
           display: none !important;
         }
 
@@ -212,8 +235,9 @@
     reportStats();
   };
 
-  function isXDetailThreadPage() {
-    return isX && /\/status\/\d+/.test(location.pathname);
+  function isXDetailOrSearchPage() {
+    if (!isX) return false;
+    return /\/status\/\d+/.test(location.pathname) || location.pathname.startsWith('/search');
   }
 
   function getFocalXStatusId() {
@@ -300,8 +324,8 @@
 
     if (!canonicalId) return null;
 
-    // On detail thread /status/<id> pages: ads above are already hidden; keep the focal post and normal replies visible without jitter
-    if (isXDetailThreadPage()) {
+    // On detail thread (/status/<id>) or explicit /search results: ads above are hidden; keep opened thread/search results visible without jitter
+    if (isXDetailOrSearchPage()) {
       setElementState(rowTarget, canonicalId, 'allowed', '');
       return { handled: true };
     }
@@ -353,11 +377,125 @@
     };
   }
 
+  function syncXNavActiveState() {
+    if (!isX) return;
+    const nav = document.querySelector('nav:has(a[href="/home"])') || document.querySelector('nav');
+    if (!nav) return;
+    const path = location.pathname || '/';
+    const links = nav.querySelectorAll('a[href]');
+    links.forEach((a) => {
+      const href = a.getAttribute('href') || '';
+      const active =
+        (href === '/home' && (path === '/' || path === '/home' || path.startsWith('/home/'))) ||
+        (href === '/explore' && (path.startsWith('/explore') || path.startsWith('/search'))) ||
+        (href === '/notifications' && path.startsWith('/notifications')) ||
+        ((href === '/i/chat' || href === '/messages') && (path.startsWith('/i/chat') || path.startsWith('/messages')));
+      a.classList.toggle('sb-nav-active', active);
+    });
+  }
+
+  function isInXVideoViewer() {
+    if (!isX) return false;
+    const p = location.pathname || '';
+    if (
+      p.includes('/mediaviewer') ||
+      /\/video\/\d+/.test(p) ||
+      p.startsWith('/i/immersive_media_viewer') ||
+      p.startsWith('/i/videos')
+    ) {
+      return true;
+    }
+    return !!document.querySelector(
+      '[role="dialog"] video, [aria-modal="true"] video, [data-testid*="immersive"] video, [class*="snap-y"] video'
+    );
+  }
+
+  function lockXVideoReels() {
+    if (!isX || !isInXVideoViewer()) return;
+
+    // Lock each vertical snap-y video reel scroller strictly to its first slide (the opened video)
+    const scrollers = document.querySelectorAll('[class*="snap-y"]');
+    scrollers.forEach((el) => {
+      if (!el.querySelector('video')) return;
+      if (!el.classList.contains('sb-reel-locked')) {
+        el.classList.add('sb-reel-locked');
+        logJs(`locked X video reel scroller tag=${el.tagName} slides=${el.children.length}`);
+      }
+      if (el.scrollTop !== 0) {
+        el.scrollTop = 0;
+      }
+      // Always keep slide 0 (the opened video) visible; hide only subsequent TikTok-style slides (index >= 1)
+      const slides = Array.from(el.children);
+      slides.forEach((slide, idx) => {
+        if (idx === 0) {
+          slide.classList.remove('sb-reel-slide-blocked');
+        } else {
+          slide.classList.add('sb-reel-slide-blocked');
+        }
+      });
+    });
+  }
+
+  // Block vertical swipe/wheel inside X's fullscreen video viewer so it can't advance to next random videos
+  if (isX) {
+    let touchStartX = 0;
+    let touchStartY = 0;
+    document.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches && e.touches.length === 1) {
+          touchStartX = e.touches[0].clientX;
+          touchStartY = e.touches[0].clientY;
+        }
+      },
+      { passive: true, capture: true }
+    );
+    document.addEventListener(
+      'touchmove',
+      (e) => {
+        if (!isInXVideoViewer() || !e.touches || e.touches.length !== 1) return;
+        const target = e.target;
+        // Allow scrolling inside an explicit replies/comments sheet if user opens replies, block vertical reel swipes
+        const inRepliesDrawer = target && target.closest && target.closest('[aria-label*="Replies"], [data-testid="reply"]');
+        if (inRepliesDrawer) return;
+        const dx = Math.abs(e.touches[0].clientX - touchStartX);
+        const dy = Math.abs(e.touches[0].clientY - touchStartY);
+        if (dy > dx && dy > 6) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      },
+      { passive: false, capture: true }
+    );
+    document.addEventListener(
+      'wheel',
+      (e) => {
+        if (!isInXVideoViewer()) return;
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      },
+      { passive: false, capture: true }
+    );
+    document.addEventListener(
+      'click',
+      (e) => {
+        if (e.target && e.target.closest && e.target.closest('nav')) {
+          setTimeout(syncXNavActiveState, 40);
+        }
+      },
+      { passive: true, capture: true }
+    );
+  }
+
   let scanTimer = null;
   let diagLogged = false;
 
   function scanFeed() {
     ensureStyle();
+    syncXNavActiveState();
+    lockXVideoReels();
 
     if (isYT) {
       document.querySelectorAll('ytm-pivot-bar-item-renderer').forEach((tab) => {

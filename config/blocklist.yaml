@@ -7,6 +7,7 @@ banned_packages:
   - com.revanced.net.revancedmanager
   - com.mi.globalbrowser
   - com.android.browser
+  - com.ninegag.android.app
   # Optional: uncomment to also block standalone Grok
   # - ai.x.grok
 
@@ -15,6 +16,7 @@ global_dns_blocks: # Pushed to NextDNS API when NEXTDNS_API_KEY & NEXTDNS_PROFIL
   - tiktok.com
   - reddit.com
   - redd.it
+  - 9gag.com
   # Pirated movie/TV streaming sites (streamzy.org & common variants/alternatives)
   - streamzy.org
   - streamzy.tv

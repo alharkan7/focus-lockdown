@@ -42,8 +42,9 @@ object DomainFence {
     )
 
     private val blockedPathsOnAllowedHosts = listOf(
-        "/explore",
         "/i/grok",
+        "/i/immersive_media_viewer",
+        "/i/videos",
         "/shorts",
     )
 

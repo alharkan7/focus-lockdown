@@ -278,10 +278,10 @@ include_instructions: "Substantive AI, science, research, or software engineerin
 exclude_instructions: "Drama, politics, ragebait, memes, or shallow engagement farming"
 ```
 
-**`sync.py` responsibilities:**
+**`android/sync.py` (invoked via `python3 focus.py android ...`) responsibilities:**
 1. Sync `global_dns_blocks` to your DNS provider API (NextDNS/Control D).
 2. Sync `banned_packages`, Chrome `URLBlocklist` + `DnsOverHttpsMode: off`, and `vpn_per_app_blocks` + `exempted_packages` to your Xiaomi phone via ADB / DPC intents.
-3. Convert `criteria.yaml` -> `app/src/main/assets/criteria.json`, run `./gradlew assembleRelease`, and push `adb install -r app-release.apk` in under 15 seconds.
+3. Convert `config/criteria.yaml` -> `android/signal-browser/app/src/main/assets/criteria.json`, run `./gradlew assembleRelease`, and push `adb install -r app-release.apk` in under 15 seconds.
 
 ---
 

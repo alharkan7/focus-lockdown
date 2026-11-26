@@ -1,95 +1,34 @@
 #!/usr/bin/env python3
-"""MacBook control CLI for SignalBrowser & HyperOS Lockdown."""
+"""Android (Xiaomi HyperOS) control CLI for SignalBrowser & Lockdown."""
 
 from __future__ import annotations
 
 import argparse
 import json
-import os
 import subprocess
 import sys
-import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
-APP_DIR = ROOT / "signal-browser"
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from tools.config import (
+    ANDROID_DIR,
+    BLOCKLIST_YAML,
+    CRITERIA_YAML,
+    load_env,
+    parse_simple_yaml,
+    run,
+    test_classifier,
+)
+
+APP_DIR = ANDROID_DIR / "signal-browser"
+VENDOR_DIR = ANDROID_DIR / "vendor"
 ASSETS_CRITERIA = APP_DIR / "app/src/main/assets/criteria.json"
-CRITERIA_YAML = ROOT / "criteria.yaml"
-BLOCKLIST_YAML = ROOT / "blocklist.yaml"
-ENV_FILE = ROOT / ".env"
 LOCAL_GRADLE = Path.home() / ".gradle/local-dist/gradle-8.11.1/bin/gradle"
-
-
-def load_env() -> dict[str, str]:
-    env: dict[str, str] = {}
-    if ENV_FILE.exists():
-        for raw in ENV_FILE.read_text().splitlines():
-            line = raw.strip()
-            if line and not line.startswith("#") and "=" in line:
-                k, v = line.split("=", 1)
-                env[k.strip()] = v.strip().strip('"').strip("'")
-    return env
-
-
-def parse_simple_yaml(path: Path) -> dict:
-    """Parse our flat/1-level-nested YAML configs without external dependencies."""
-    try:
-        import yaml  # type: ignore
-        return yaml.safe_load(path.read_text()) or {}
-    except ImportError:
-        pass
-
-    result: dict = {}
-    current_key: str | None = None
-    for raw in path.read_text().splitlines():
-        line = raw.split("#", 1)[0].rstrip()
-        if not line.strip():
-            continue
-        indent = len(line) - len(line.lstrip(" "))
-        stripped = line.strip()
-        if indent == 0:
-            if ":" in stripped:
-                k, v = stripped.split(":", 1)
-                k, v = k.strip(), v.strip()
-                if v == "":
-                    current_key = k
-                    result[k] = None
-                else:
-                    current_key = None
-                    result[k] = _parse_scalar(v)
-        elif current_key is not None:
-            if stripped.startswith("- "):
-                if result[current_key] is None:
-                    result[current_key] = []
-                result[current_key].append(_parse_scalar(stripped[2:].strip()))
-            elif ":" in stripped:
-                if result[current_key] is None:
-                    result[current_key] = {}
-                k, v = stripped.split(":", 1)
-                result[current_key][k.strip()] = _parse_scalar(v.strip())
-    return result
-
-
-def _parse_scalar(val: str):
-    v = val.strip().strip('"').strip("'")
-    low = v.lower()
-    if low == "true":
-        return True
-    if low == "false":
-        return False
-    try:
-        if "." in v:
-            return float(v)
-        return int(v)
-    except ValueError:
-        return v
-
-
-def run(cmd: list[str], cwd: Path | None = None, check: bool = True) -> subprocess.CompletedProcess:
-    print(f"$ {' '.join(cmd)}")
-    return subprocess.run(cmd, cwd=str(cwd) if cwd else None, check=check)
 
 
 def gradle_cmd() -> str:
@@ -259,7 +198,7 @@ def cmd_export_policies(_args: argparse.Namespace) -> None:
         "banned_packages": banned_pkgs,
     }
 
-    out_path = ROOT / "vendor/android_policies.json"
+    out_path = VENDOR_DIR / "android_policies.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(policy, indent=2) + "\n")
     print(f"Wrote {out_path.relative_to(ROOT)}\n")
@@ -268,7 +207,11 @@ def cmd_export_policies(_args: argparse.Namespace) -> None:
     print(f'  URLBlocklist     : {json.dumps(url_blocklist, separators=(",", ":"))}')
     print("\n=== RethinkDNS Domain Rules (Configure -> Firewall -> IP & Port rules -> Domain rules) ===")
     print("  Per-app filtered platforms:", ", ".join(vpn_blocks))
-    print("  Also add if NextDNS not yet set:", ", ".join(global_blocks[:8]), f"(+{max(0, len(global_blocks)-8)} more in vendor/android_policies.json)" if len(global_blocks) > 8 else "")
+    print(
+        "  Also add if NextDNS not yet set:",
+        ", ".join(global_blocks[:8]),
+        f"(+{max(0, len(global_blocks)-8)} more in android/vendor/android_policies.json)" if len(global_blocks) > 8 else "",
+    )
     print("  RethinkDNS App Bypass     : Configure -> Apps -> SignalBrowser -> Bypass DNS & Firewall")
     print("\n=== Always-On Lockdown VPN (OwnDroid -> Network -> Always-on VPN) ===")
     print("  VPN package      : com.celzero.bravedns")
@@ -301,60 +244,11 @@ def cmd_enroll_dpc(_args: argparse.Namespace) -> None:
 
 
 def cmd_test_classifier(_args: argparse.Namespace) -> None:
-    env = load_env()
-    cfg = parse_simple_yaml(CRITERIA_YAML)
-    api_key = env.get("TYPESAFE_API_KEY")
-    if not api_key:
-        print("TYPESAFE_API_KEY not found in .env", file=sys.stderr)
-        sys.exit(1)
-
-    samples = [
-        ("SIGNAL", "Platform: X | Text: Deep dive on KV-cache quantization and paged attention latency tradeoffs on H100s."),
-        ("NOISE", "Platform: X | Text: OMG you won't believe what this celebrity just said in this viral clapback thread!!"),
-    ]
-    thresholds = cfg["thresholds"]
-    for label, state in samples:
-        t0 = time.time()
-        payload = {
-            "model": cfg.get("jev_model", "jev-latest"),
-            "state": state,
-            "questions": {
-                "is_relevant": {"type": "noul", "instructions": cfg["include_instructions"]},
-                "is_noise": {"type": "noul", "instructions": cfg["exclude_instructions"]},
-                "topic": {"type": "choice", "criteria": cfg["topics"]},
-                "signal": {"type": "score", "criteria": cfg["signal_criteria"]},
-            },
-        }
-        req = urllib.request.Request(
-            "https://api.typesafe.ai/v1/systemone",
-            data=json.dumps(payload).encode(),
-            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=15) as r:
-            ans = json.loads(r.read().decode())["answers"]
-        dt = int((time.time() - t0) * 1000)
-        rel = ans["is_relevant"]["noul"]
-        noise = ans["is_noise"]["noul"]
-        topic = ans["topic"]["choice"]
-        sig = ans["signal"]["score"]
-        topic_matched = thresholds.get("allow_matching_topic", True) and topic.lower() != "other"
-        allow = (
-            noise <= thresholds["max_noise"]
-            and (
-                (topic_matched and (rel >= thresholds["borderline_floor"] or sig >= 0.15))
-                or rel >= thresholds["min_relevance"]
-                or sig >= thresholds["min_signal_score"]
-            )
-        )
-        print(f"[{label}] ({dt}ms) allow={allow} topic={topic} rel={rel:.2f} noise={noise:.2f} sig={sig:.2f}")
+    test_classifier()
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="SignalBrowser & HyperOS Lockdown CLI")
-    sub = parser.add_subparsers(dest="cmd", required=True)
-
-    p_build = sub.add_parser("build", help="Sync criteria.yaml and build SignalBrowser APK")
+def register_subparsers(sub: argparse._SubParsersAction) -> None:
+    p_build = sub.add_parser("build", help="Sync config/criteria.yaml and build SignalBrowser APK")
     p_build.add_argument("--release", action="store_true")
     p_build.set_defaults(func=cmd_build)
 
@@ -382,7 +276,7 @@ def main() -> None:
     p_pkgs.add_argument("--unhide", nargs="+", help="Unhide one or more package names")
     p_pkgs.set_defaults(func=cmd_sync_packages)
 
-    p_exp = sub.add_parser("export-policies", help="Generate Chrome & RethinkDNS policy values from blocklist.yaml")
+    p_exp = sub.add_parser("export-policies", help="Generate Chrome & RethinkDNS policy values from config/blocklist.yaml")
     p_exp.set_defaults(func=cmd_export_policies)
 
     p_all = sub.add_parser("sync-all", help="Build+install SignalBrowser, sync NextDNS, sync OwnDroid packages, export policies")
@@ -393,9 +287,14 @@ def main() -> None:
     p_dpc = sub.add_parser("enroll-dpc", help="Verify 0 accounts and enroll OwnDroid as Device Owner")
     p_dpc.set_defaults(func=cmd_enroll_dpc)
 
-    p_test = sub.add_parser("test-classifier", help="Test live Jev verdicts against criteria.yaml")
+    p_test = sub.add_parser("test-classifier", help="Test live Jev verdicts against config/criteria.yaml")
     p_test.set_defaults(func=cmd_test_classifier)
 
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Android SignalBrowser & HyperOS Lockdown CLI")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    register_subparsers(sub)
     args = parser.parse_args()
     args.func(args)
 

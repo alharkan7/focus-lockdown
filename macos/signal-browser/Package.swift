@@ -2,17 +2,17 @@
 import PackageDescription
 
 let package = Package(
-    name: "SignalBrowserMac",
+    name: "SignalBrowser",
     platforms: [
         .macOS(.v14)
     ],
     products: [
-        .executable(name: "SignalBrowser", targets: ["SignalBrowserMac"])
+        .executable(name: "SignalBrowser", targets: ["SignalBrowser"])
     ],
     targets: [
         .executableTarget(
-            name: "SignalBrowserMac",
-            path: "Sources/SignalBrowserMac",
+            name: "SignalBrowser",
+            path: "Sources/SignalBrowser",
             resources: [
                 .copy("Resources")
             ],

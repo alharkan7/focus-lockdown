@@ -34,7 +34,7 @@ final class SignalBrowserAppDelegate: NSObject, NSApplicationDelegate, WKNavigat
         do {
             classifier = try ResilientClassifierClient.create(rubric: rubric)
         } catch {
-            showFatalAlert("Missing Classifier Keys", "\(error)\nRun `python3 macos/sync_mac.py build` with .env present.")
+            showFatalAlert("Missing Classifier Keys", "\(error)\nRun `python3 focus.py macos build` with .env present.")
             NSApp.terminate(nil)
             return
         }

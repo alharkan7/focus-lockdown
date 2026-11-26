@@ -6,7 +6,8 @@ plugins {
 }
 
 fun loadRootEnv(): Map<String, String> {
-    val envFile = rootProject.file("../.env")
+    val envFile = listOf(rootProject.file("../../.env"), rootProject.file("../.env")).firstOrNull { it.exists() }
+        ?: rootProject.file("../../.env")
     val result = mutableMapOf<String, String>()
     if (envFile.exists()) {
         envFile.readLines().forEach { raw ->

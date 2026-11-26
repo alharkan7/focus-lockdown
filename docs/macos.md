@@ -1,6 +1,6 @@
 # Implementation Plan: macOS Tamper-Resistant Lockdown & Filtered WebView App (`SignalBrowser.app`)
 
-> **Purpose:** Engineering spec for the **macOS desktop counterpart** to [hyperos_curated_feed_plan.md](./hyperos_curated_feed_plan.md), stored under `macos/`. Verified against **macOS 26.3.1 (`arm64`, Swift 6.2.3 CommandLineTools)** — **$0 hosting**, **zero external DNS accounts (no NextDNS required)**, **no Xcode download**, and **no $99 Apple Developer Program membership**.
+> **Purpose:** Engineering spec for the **macOS desktop counterpart** to [android.md](./android.md), stored under `macos/`. Verified against **macOS 26.3.1 (`arm64`, Swift 6.2.3 CommandLineTools)** — **$0 hosting**, **zero external DNS accounts (no NextDNS required)**, **no Xcode download**, and **no $99 Apple Developer Program membership**.
 
 ---
 
@@ -17,10 +17,10 @@ This system mirrors the Xiaomi HyperOS lockdown on macOS: **total bans** (`insta
 
 ```text
 [Control Plane — focusadmin only]
-  blocklist.yaml + criteria.yaml + .env
+  config/blocklist.yaml + config/criteria.yaml + .env
         │
         ▼
-  macos/sync_mac.py
+  python3 focus.py macos ...  (macos/sync.py)
     ├──► focus-browsers.mobileconfig (Chrome/Firefox/Brave/Arc/Edge URLBlocklist + DoH off + no Private Relay)
     ├──► /etc/pf.anchors/com.focus.lockdown (blocks port 53/853 + public DoH IPs for daily user)
     ├──► /usr/local/libexec/signal-daemon (LaunchDaemon: 127.0.0.1:53 DNS blocker + 127.0.0.1:41937 CONNECT proxy)
@@ -37,19 +37,22 @@ This system mirrors the Xiaomi HyperOS lockdown on macOS: **total bans** (`insta
 
 ## 2. Repo Layout (`macos/` Subfolder)
 
-All macOS code lives strictly under `macos/` so it never collides with Android development in `signal-browser/` or root `sync.py`:
+All macOS code lives strictly under `macos/`, mirroring `android/`:
 
 ```text
-focus-app/
+focus-lockdown/
 ├── .env                         # Shared API keys (TYPESAFE_API_KEY, OPENROUTER_API_KEY, GOOGLE_API_KEY)
-├── blocklist.yaml               # Shared domain & package blocklist
-├── criteria.yaml                # Shared AI screening rubric & thresholds
-├── signal-browser/              # Android APK (other session)
-├── sync.py                      # Android CLI (other session)
+├── focus.py                     # Unified root CLI
+├── config/
+│   ├── blocklist.yaml           # Shared domain & package blocklist
+│   └── criteria.yaml            # Shared AI screening rubric & thresholds
+├── tools/
+│   └── config.py                # Shared env & YAML helpers
+├── android/                     # Android APK & CLI
 └── macos/
-    ├── SignalDaemon/            # SwiftPM executable: local DNS blocker + authenticated CONNECT proxy
-    ├── SignalBrowserMac/        # SwiftPM native AppKit + WKWebView app (X + Desktop YouTube)
-    ├── sync_mac.py              # macOS build, dev runner, verifier, and lockdown generator
+    ├── signal-daemon/           # SwiftPM executable: local DNS blocker + authenticated CONNECT proxy
+    ├── signal-browser/          # SwiftPM native AppKit + WKWebView app (X + Desktop YouTube)
+    ├── sync.py                  # macOS build, dev runner, verifier, and lockdown generator
     └── dist/                    # Gitignored build artifacts (.app bundle, daemon binary, lockdown scripts)
 ```
 
@@ -57,7 +60,7 @@ focus-app/
 
 ## 3. Component Breakdown
 
-### 3.1 `macos/SignalDaemon` (Local DNS Blocker + Authenticated HTTP CONNECT Proxy)
+### 3.1 `macos/signal-daemon` (Local DNS Blocker + Authenticated HTTP CONNECT Proxy)
 
 Single Swift 6 executable (`/usr/local/libexec/signal-daemon`) with two modes:
 - **Dev mode (`--proxy-only`):** Runs only the HTTP `CONNECT` proxy on `127.0.0.1:41937` as the current user so Stage 1 can be tested with zero root privileges.
@@ -70,7 +73,7 @@ Single Swift 6 executable (`/usr/local/libexec/signal-daemon`) with two modes:
      - **Gate 3 — Strict Host Allowlist:** Permits `CONNECT` only to X, YouTube, required OAuth/CAPTCHA hosts, and classifier API hosts (never Instagram, TikTok, or arbitrary domains).
      - **Clean Upstream Dial:** Resolves allowlisted hosts via HTTPS DoH (`https://1.1.1.1/dns-query`), opens a TCP tunnel to the resolved IP:443, and pipes raw TLS bytes bidirectionally (zero TLS MITM, zero custom root certs).
 
-### 3.2 `macos/SignalBrowserMac` (Native macOS `WKWebView` App)
+### 3.2 `macos/signal-browser` (Native macOS `WKWebView` App)
 
 - **Bundle ID:** `com.focus.signalbrowser` (installed at `/Applications/SignalBrowser.app`, owned by `root:wheel`).
 - **Anti-Impulse UI:** Strictly two tabs — **X** (`https://x.com/home`) and **YouTube** (`https://www.youtube.com/`), Back/Forward/Reload controls, and a read-only live verdict counter (`Allowed · Hidden`). No URL bar, no Settings, no Pause button, `webView.isInspectable = false`.
@@ -81,7 +84,7 @@ Single Swift 6 executable (`/usr/local/libexec/signal-daemon`) with two modes:
 
 ### 3.3 Lockdown Layer (`.mobileconfig` + `pf` + `focusadmin` Account)
 
-Generated into `macos/dist/lockdown/` by `python3 macos/sync_mac.py generate-lockdown`:
+Generated into `macos/dist/lockdown/` by `python3 focus.py macos generate-lockdown`:
 1. **`focus-browsers.mobileconfig`:** Enforces `URLBlocklist`, `DnsOverHttpsMode: off`, and `allowCloudPrivateRelay: false` across Chrome, Firefox, Brave, Arc, Edge, and Safari. Installed once via **System Settings -> General -> Device Management**.
 2. **`com.focus.lockdown.pf`:** Kernel `pf` anchor dropping outbound port `53`/`853` and known public DoH IPs (`1.1.1.1`, `8.8.8.8`, `9.9.9.9`, etc.) for all users except `root`, `_mdnsresponder`, and `_signalproxy`.
 3. **`install_lockdown.sh` / `rollback_lockdown.sh`:** Admin scripts to create `_signalproxy`, install `/usr/local/libexec/signal-daemon` and `/Applications/SignalBrowser.app` (`root:wheel`), load LaunchDaemons, point system DNS at `127.0.0.1` + `/etc/hosts`, and safely verify/rollback everything before demoting `alharkan` to Standard under `focusadmin`.
@@ -92,6 +95,6 @@ Generated into `macos/dist/lockdown/` by `python3 macos/sync_mac.py generate-loc
 
 | Stage | Deliverable | Verification Gate |
 | :--- | :--- | :--- |
-| **1. Build & Verify App + Proxy** | `SignalDaemon` + `SignalBrowser.app` via `python3 macos/sync_mac.py build` | Live Jev classifier test passes; `SignalDaemon` rejects unauthorized `curl` & `instagram.com`; `SignalBrowser.app` loads X & YouTube via proxy and hides noise/Shorts/Explore |
+| **1. Build & Verify App + Proxy** | `signal-daemon` + `SignalBrowser.app` via `python3 focus.py macos build` | Live Jev classifier test passes; `signal-daemon` rejects unauthorized `curl` & `instagram.com`; `SignalBrowser.app` loads X & YouTube via proxy and hides noise/Shorts/Explore |
 | **2. Install Lockdown (still Admin)** | `install_lockdown.sh` + `focus-browsers.mobileconfig` | Chrome, Safari, `curl`, and `curl --doh-url` fail on X/YouTube/Instagram/TikTok; Google Docs/Drive, GitHub, Cursor, and `SignalBrowser.app` all work cleanly |
 | **3. Account Separation** | Create `focusadmin`, verify `alharkan` dev tools without `sudo`, demote `alharkan` to Standard | `alharkan` cannot unload daemons, edit `pf`, remove profiles, or edit `SignalBrowser.app`, while daily coding works cleanly |

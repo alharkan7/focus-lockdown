@@ -22,6 +22,10 @@ final class SignalBrowserAppDelegate: NSObject, NSApplicationDelegate, WKNavigat
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupMenus()
+        if let iconURL = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
+           let iconImage = NSImage(contentsOf: iconURL) {
+            NSApp.applicationIconImage = iconImage
+        }
 
         let rubric = CriteriaConfig.loadBundled()
         let cache = VerdictCache()
@@ -35,8 +39,14 @@ final class SignalBrowserAppDelegate: NSObject, NSApplicationDelegate, WKNavigat
             return
         }
 
-        let badgePrefix = "window.__SB_SHOW_BADGE = \(rubric.showTopicBadge ? "true" : "false");\n"
-        injectScriptSource = badgePrefix + loadInjectScript()
+        let activeTopics = rubric.topics.keys.filter { $0.lowercased() != "other" }.sorted()
+        let topicsJsonData = (try? JSONSerialization.data(withJSONObject: activeTopics)) ?? Data("[]".utf8)
+        let topicsJson = String(data: topicsJsonData, encoding: .utf8) ?? "[]"
+        let preamble = """
+        window.__SB_SHOW_BADGE = \(rubric.showTopicBadge ? "true" : "false");
+        window.__SB_TOPICS = \(topicsJson);
+        """
+        injectScriptSource = preamble + "\n" + loadInjectScript()
 
         bridge = SignalBridge(cache: cache, classifier: classifier, rubric: rubric) { [weak self] allowed, hidden in
             self?.statsLabel?.stringValue = "Signal: \(allowed)  ·  Filtered: \(hidden)"
@@ -69,11 +79,14 @@ final class SignalBrowserAppDelegate: NSObject, NSApplicationDelegate, WKNavigat
         let frame = NSRect(x: 0, y: 0, width: 1220, height: 840)
         window = NSWindow(
             contentRect: frame,
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         window.title = "SignalBrowser"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isMovableByWindowBackground = true
         window.center()
         window.minSize = NSSize(width: 720, height: 520)
 
@@ -81,35 +94,37 @@ final class SignalBrowserAppDelegate: NSObject, NSApplicationDelegate, WKNavigat
         root.translatesAutoresizingMaskIntoConstraints = false
         window.contentView = root
 
-        // Top anti-impulse bar: strictly X | YouTube + Back/Forward/Reload + read-only counter
+        // Single ultra-slim unified titlebar (36pt tall, integrated with traffic lights)
         let bar = NSView()
         bar.translatesAutoresizingMaskIntoConstraints = false
         bar.wantsLayer = true
         bar.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
 
-        let backBtn = NSButton(image: NSImage(systemSymbolName: "chevron.left", accessibilityDescription: "Back")!, target: self, action: #selector(goBack))
-        backBtn.bezelStyle = .texturedRounded
-        backBtn.translatesAutoresizingMaskIntoConstraints = false
+        let symConfig = NSImage.SymbolConfiguration(pointSize: 11.5, weight: .medium)
+        func makeNavButton(_ symbol: String, _ desc: String, _ action: Selector) -> NSButton {
+            let img = NSImage(systemSymbolName: symbol, accessibilityDescription: desc)!
+                .withSymbolConfiguration(symConfig)!
+            let btn = NSButton(image: img, target: self, action: action)
+            btn.bezelStyle = .texturedRounded
+            btn.controlSize = .small
+            btn.isBordered = false
+            btn.translatesAutoresizingMaskIntoConstraints = false
+            return btn
+        }
 
-        let fwdBtn = NSButton(image: NSImage(systemSymbolName: "chevron.right", accessibilityDescription: "Forward")!, target: self, action: #selector(goForward))
-        fwdBtn.bezelStyle = .texturedRounded
-        fwdBtn.translatesAutoresizingMaskIntoConstraints = false
-
-        let reloadBtn = NSButton(image: NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: "Reload")!, target: self, action: #selector(reloadActive))
-        reloadBtn.bezelStyle = .texturedRounded
-        reloadBtn.translatesAutoresizingMaskIntoConstraints = false
-
-        let homeBtn = NSButton(image: NSImage(systemSymbolName: "house", accessibilityDescription: "Home")!, target: self, action: #selector(goHome))
-        homeBtn.bezelStyle = .texturedRounded
-        homeBtn.translatesAutoresizingMaskIntoConstraints = false
+        let backBtn = makeNavButton("chevron.left", "Back", #selector(goBack))
+        let fwdBtn = makeNavButton("chevron.right", "Forward", #selector(goForward))
+        let reloadBtn = makeNavButton("arrow.clockwise", "Reload", #selector(reloadActive))
+        let homeBtn = makeNavButton("house", "Home", #selector(goHome))
 
         tabControl = NSSegmentedControl(labels: ["X", "YouTube"], trackingMode: .selectOne, target: self, action: #selector(tabChanged))
         tabControl.selectedSegment = 0
         tabControl.segmentStyle = .texturedRounded
+        tabControl.controlSize = .small
         tabControl.translatesAutoresizingMaskIntoConstraints = false
 
         statsLabel = NSTextField(labelWithString: "Signal: 0  ·  Filtered: 0")
-        statsLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+        statsLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 11.5, weight: .medium)
         statsLabel.textColor = .secondaryLabelColor
         statsLabel.translatesAutoresizingMaskIntoConstraints = false
 
@@ -135,20 +150,32 @@ final class SignalBrowserAppDelegate: NSObject, NSApplicationDelegate, WKNavigat
             bar.topAnchor.constraint(equalTo: root.topAnchor),
             bar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            bar.heightAnchor.constraint(equalToConstant: 46),
+            bar.heightAnchor.constraint(equalToConstant: 36),
 
-            backBtn.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 12),
+            // Start right after macOS traffic lights (~76pt)
+            backBtn.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 78),
             backBtn.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
-            fwdBtn.leadingAnchor.constraint(equalTo: backBtn.trailingAnchor, constant: 6),
+            backBtn.widthAnchor.constraint(equalToConstant: 24),
+            backBtn.heightAnchor.constraint(equalToConstant: 24),
+
+            fwdBtn.leadingAnchor.constraint(equalTo: backBtn.trailingAnchor, constant: 2),
             fwdBtn.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
-            reloadBtn.leadingAnchor.constraint(equalTo: fwdBtn.trailingAnchor, constant: 6),
+            fwdBtn.widthAnchor.constraint(equalToConstant: 24),
+            fwdBtn.heightAnchor.constraint(equalToConstant: 24),
+
+            reloadBtn.leadingAnchor.constraint(equalTo: fwdBtn.trailingAnchor, constant: 4),
             reloadBtn.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
-            homeBtn.leadingAnchor.constraint(equalTo: reloadBtn.trailingAnchor, constant: 6),
+            reloadBtn.widthAnchor.constraint(equalToConstant: 24),
+            reloadBtn.heightAnchor.constraint(equalToConstant: 24),
+
+            homeBtn.leadingAnchor.constraint(equalTo: reloadBtn.trailingAnchor, constant: 2),
             homeBtn.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+            homeBtn.widthAnchor.constraint(equalToConstant: 24),
+            homeBtn.heightAnchor.constraint(equalToConstant: 24),
 
             tabControl.centerXAnchor.constraint(equalTo: bar.centerXAnchor),
             tabControl.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
-            tabControl.widthAnchor.constraint(equalToConstant: 210),
+            tabControl.widthAnchor.constraint(equalToConstant: 180),
 
             statsLabel.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -14),
             statsLabel.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
@@ -197,8 +224,46 @@ final class SignalBrowserAppDelegate: NSObject, NSApplicationDelegate, WKNavigat
             ])
         }
 
-        xWebView.load(URLRequest(url: xHomeURL))
-        ytWebView.load(URLRequest(url: ytHomeURL))
+        // Compile WebKit native content-blocker rules for YouTube/X ad networks before loading feeds
+        installAdBlockRules { [weak self] in
+            guard let self else { return }
+            self.xWebView.load(URLRequest(url: self.xHomeURL))
+            self.ytWebView.load(URLRequest(url: self.ytHomeURL))
+        }
+    }
+
+    private func installAdBlockRules(completion: @escaping @MainActor @Sendable () -> Void) {
+        let rulesJSON = """
+        [
+          {
+            "trigger": { "url-filter": "^https?://([^/]+\\\\.)?(doubleclick\\\\.net|googlesyndication\\\\.com|googleadservices\\\\.com|adservice\\\\.google\\\\.com|ads\\\\.youtube\\\\.com)/" },
+            "action": { "type": "block" }
+          },
+          {
+            "trigger": { "url-filter": "^https?://([^/]+\\\\.)?youtube\\\\.com/(api/stats/ads|pagead/|ptracking|get_midroll_info|youtubei/v1/log_event)" },
+            "action": { "type": "block" }
+          },
+          {
+            "trigger": { "url-filter": "^https?://([^/]+\\\\.)?(x|twitter)\\\\.com/i/api/1\\\\.1/promoted_content/" },
+            "action": { "type": "block" }
+          }
+        ]
+        """
+        WKContentRuleListStore.default().compileContentRuleList(
+            forIdentifier: "com.focus.signalbrowser.adblock.v1",
+            encodedContentRuleList: rulesJSON
+        ) { [weak self] ruleList, error in
+            if let error {
+                fputs("[SignalBrowser] Adblock rule compile warning: \(error)\n", stderr)
+            }
+            Task { @MainActor in
+                if let self, let ruleList {
+                    self.xWebView.configuration.userContentController.add(ruleList)
+                    self.ytWebView.configuration.userContentController.add(ruleList)
+                }
+                completion()
+            }
+        }
     }
 
     private func makeWebView(dataStore: WKWebsiteDataStore) -> WKWebView {

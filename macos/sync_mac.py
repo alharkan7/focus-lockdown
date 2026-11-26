@@ -37,6 +37,7 @@ GENERATED_SECRETS = APP_PKG / "Sources/SignalBrowserMac/GeneratedSecrets.swift"
 BUNDLED_CRITERIA = APP_PKG / "Sources/SignalBrowserMac/Resources/criteria.json"
 BUNDLED_BLOCKLIST = APP_PKG / "Sources/SignalBrowserMac/Resources/blocklist.json"
 BUNDLED_INJECT_JS = APP_PKG / "Sources/SignalBrowserMac/Resources/inject.js"
+ICON_GENERATOR = APP_PKG / "Scripts/generate_icon.swift"
 DIST_DAEMON_CONFIG = DIST_DIR / "daemon_config.json"
 
 DEFAULT_PROXY_PORT = 41937
@@ -220,6 +221,10 @@ def assemble_app_bundle(binary_path: Path) -> Path:
     shutil.copy2(BUNDLED_BLOCKLIST, res_dir / "blocklist.json")
     shutil.copy2(BUNDLED_INJECT_JS, res_dir / "inject.js")
 
+    icon_path = res_dir / "AppIcon.icns"
+    if ICON_GENERATOR.exists():
+        run(["swift", str(ICON_GENERATOR), str(icon_path)])
+
     info_plist = {
         "CFBundleDevelopmentRegion": "en",
         "CFBundleExecutable": "SignalBrowser",
@@ -227,6 +232,7 @@ def assemble_app_bundle(binary_path: Path) -> Path:
         "CFBundleInfoDictionaryVersion": "6.0",
         "CFBundleName": "SignalBrowser",
         "CFBundleDisplayName": "SignalBrowser",
+        "CFBundleIconFile": "AppIcon",
         "CFBundlePackageType": "APPL",
         "CFBundleShortVersionString": "1.0.0",
         "CFBundleVersion": "1",
@@ -621,6 +627,7 @@ rm -rf /Applications/SignalBrowser.app
 cp -R "$DIST_DIR/SignalBrowser.app" /Applications/SignalBrowser.app
 chown -R root:wheel /Applications/SignalBrowser.app
 chmod -R go-w /Applications/SignalBrowser.app
+touch /Applications/SignalBrowser.app
 
 echo "[3/7] Updating /etc/hosts managed block ..."
 python3 - <<'PY'

@@ -1,0 +1,236 @@
+/* X Signal Filter — Screening states, 1px virtualizer collapse, Frame-0 ad block & Focus Filter card */
+
+.xf-pending {
+  filter: blur(10px) !important;
+  opacity: 0.14 !important;
+  pointer-events: none !important;
+  transition: opacity 140ms ease, filter 140ms ease !important;
+}
+
+.xf-allowed {
+  filter: none !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  transition: opacity 140ms ease, filter 140ms ease !important;
+}
+
+/* On X's virtualized timeline (TanStack Virtual: ul > li > div), height: 0 (display:none) falls back to ~400px estimateSize.
+   Using a non-zero 1px invisible block makes the virtualizer measure 1px and slide posts below right up with zero blank gap. */
+.xf-hidden {
+  display: block !important;
+  height: 1px !important;
+  min-height: 1px !important;
+  max-height: 1px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  overflow: hidden !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.xf-hidden * {
+  display: none !important;
+}
+
+[data-testid="cellInnerDiv"]:has(> .xf-hidden) {
+  border: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+/* Peek mode: reveal non-ad filtered posts dimmed so the user can inspect rubric strictness */
+html[data-xf-peek="1"] .xf-hidden:not(.xf-ad) {
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+  visibility: visible !important;
+  opacity: 0.45 !important;
+  pointer-events: auto !important;
+  outline: 1px dashed rgba(245, 158, 11, 0.55) !important;
+  outline-offset: -2px !important;
+}
+
+html[data-xf-peek="1"] .xf-hidden:not(.xf-ad) * {
+  display: revert !important;
+}
+
+.xf-badge {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 2px 7px;
+  margin: 6px 12px 2px 12px;
+  border-radius: 999px;
+  background: rgba(29, 155, 240, 0.16);
+  color: #5bb5f9;
+  border: 1px solid rgba(29, 155, 240, 0.35);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+.xf-badge-hidden {
+  background: rgba(245, 158, 11, 0.16);
+  color: #f59e0b;
+  border-color: rgba(245, 158, 11, 0.4);
+}
+
+/* True zero-height hide for non-virtualized UI (sidebars, nav tabs, footers) */
+.xf-sidebar-hidden {
+  display: none !important;
+  height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+}
+
+/* Frame-0 CSS collapse of X ads (feed + replies) when ad blocking is enabled */
+html[data-xf-block-ads="1"] [data-testid="placementTracking"],
+html[data-xf-block-ads="1"] [data-testid="promotedIndicator"] {
+  display: none !important;
+}
+
+html[data-xf-block-ads="1"] li:has(a[href*="twclid="]) > *,
+html[data-xf-block-ads="1"] li:has([data-testid="placementTracking"]) > *,
+html[data-xf-block-ads="1"] li:has([data-testid="promotedIndicator"]) > *,
+html[data-xf-block-ads="1"] [data-testid="cellInnerDiv"]:has(a[href*="twclid="]) > *,
+html[data-xf-block-ads="1"] [data-testid="cellInnerDiv"]:has([data-testid="placementTracking"]) > *,
+html[data-xf-block-ads="1"] [data-testid="cellInnerDiv"]:has([data-testid="promotedIndicator"]) > * {
+  display: block !important;
+  height: 1px !important;
+  min-height: 1px !important;
+  max-height: 1px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  overflow: hidden !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+html[data-xf-block-ads="1"] li:has(a[href*="twclid="]) > * *,
+html[data-xf-block-ads="1"] li:has([data-testid="placementTracking"]) > * *,
+html[data-xf-block-ads="1"] li:has([data-testid="promotedIndicator"]) > * *,
+html[data-xf-block-ads="1"] [data-testid="cellInnerDiv"]:has(a[href*="twclid="]) > * *,
+html[data-xf-block-ads="1"] [data-testid="cellInnerDiv"]:has([data-testid="placementTracking"]) > * *,
+html[data-xf-block-ads="1"] [data-testid="cellInnerDiv"]:has([data-testid="promotedIndicator"]) > * * {
+  display: none !important;
+}
+
+/* Distraction UI elements on X (when hideDistractions is enabled) */
+html[data-xf-hide-distractions="1"] nav > div:has(> a[href="/explore"]),
+html[data-xf-hide-distractions="1"] nav > div:has(> a[href^="/explore?"]),
+html[data-xf-hide-distractions="1"] nav > div:has(> a[href="/i/grok"]),
+html[data-xf-hide-distractions="1"] nav > div:has(> a[href^="/i/grok"]),
+html[data-xf-hide-distractions="1"] nav > div:has(> a[href="/i/premium_sign_up"]),
+html[data-xf-hide-distractions="1"] a[href="/explore"],
+html[data-xf-hide-distractions="1"] a[href^="/explore?"],
+html[data-xf-hide-distractions="1"] a[href="/i/grok"],
+html[data-xf-hide-distractions="1"] a[href^="/i/grok"],
+html[data-xf-hide-distractions="1"] a[href="/i/premium_sign_up"],
+html[data-xf-hide-distractions="1"] a[href="/i/verified-orgs-signup"],
+html[data-xf-hide-distractions="1"] [aria-label="Timeline: Trending now"],
+html[data-xf-hide-distractions="1"] aside[aria-label="Who to follow"],
+html[data-xf-hide-distractions="1"] aside[aria-label*="Subscribe"],
+html[data-xf-hide-distractions="1"] aside[aria-label*="Premium"],
+html[data-xf-hide-distractions="1"] [data-testid="sidebarColumn"] nav[aria-label="Footer"] {
+  display: none !important;
+}
+
+/* Native X-styled Focus Filter card pinned cleanly below X's right-sidebar Search bar */
+#xf-focus-card {
+  position: fixed;
+  z-index: 1;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--xf-border, rgb(239, 243, 244));
+  background: var(--xf-bg, rgb(255, 255, 255));
+  color: var(--xf-fg, rgb(15, 20, 25));
+  font-family: TwitterChirp, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  line-height: 1.35;
+}
+
+/* Yield gracefully when X opens search typeahead or a modal dialog */
+body:has([data-testid="typeaheadDropdownWrapped"]) #xf-focus-card,
+body:has(form[role="search"] [role="listbox"]) #xf-focus-card,
+body:has([aria-modal="true"]) #xf-focus-card {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+#xf-focus-card .xf-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+#xf-focus-card .xf-card-title {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+#xf-focus-card .xf-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(29, 155, 240, 0.14);
+  color: #1d9bf0;
+}
+
+#xf-focus-card .xf-pill-warn {
+  background: rgba(217, 119, 6, 0.16);
+  color: #d97706;
+}
+
+#xf-focus-card .xf-pill-muted {
+  background: rgba(113, 118, 123, 0.18);
+  color: var(--xf-muted, rgb(83, 100, 113));
+}
+
+#xf-focus-card .xf-topic-list {
+  display: flex;
+  flex-direction: column;
+}
+
+#xf-focus-card .xf-topic-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-top: 1px solid var(--xf-border, rgb(239, 243, 244));
+}
+
+#xf-focus-card .xf-topic-row:first-child {
+  border-top: none;
+  padding-top: 2px;
+}
+
+#xf-focus-card .xf-topic-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--xf-fg, rgb(15, 20, 25));
+}
+
+#xf-focus-card .xf-topic-count {
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--xf-muted, rgb(83, 100, 113));
+}
+
+#xf-focus-card .xf-card-foot {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--xf-border, rgb(239, 243, 244));
+  font-size: 12px;
+  color: var(--xf-muted, rgb(83, 100, 113));
+}

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
+  <title>X Signal Filter</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="header">
+    <div class="brand">
+      <img src="../icons/icon-48.png" width="24" height="24" alt="" class="logo">
+      <h1>X Signal Filter</h1>
+    </div>
+    <span id="statusPill" class="pill pill-muted">Loading…</span>
+  </header>
+
+  <div id="keyBanner" class="banner" hidden>
+    <strong>API key needed for AI filtering.</strong>
+    <span>Ads &amp; clutter are still blocked. Open Settings or run <code>sync_defaults.py</code>.</span>
+  </div>
+
+  <section class="stats" aria-label="Current tab statistics">
+    <div class="stat-card">
+      <span class="stat-value" id="statKept">0</span>
+      <span class="stat-label">Kept</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-value" id="statHidden">0</span>
+      <span class="stat-label">Filtered</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-value" id="statAds">0</span>
+      <span class="stat-label">Ads</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-value" id="statCache">0</span>
+      <span class="stat-label">Cached</span>
+    </div>
+  </section>
+
+  <p id="pendingLine" class="pending-line" hidden></p>
+
+  <section class="controls" aria-label="Quick toggles">
+    <label class="toggle-row" for="toggleEnabled">
+      <span class="toggle-copy">
+        <span class="toggle-title">AI Content Filter</span>
+        <span class="toggle-desc">Hide non-preferred posts in feed</span>
+      </span>
+      <input type="checkbox" id="toggleEnabled">
+    </label>
+
+    <label class="toggle-row" for="toggleAds">
+      <span class="toggle-copy">
+        <span class="toggle-title">Block Ads</span>
+        <span class="toggle-desc">Collapse promoted posts &amp; reply ads</span>
+      </span>
+      <input type="checkbox" id="toggleAds">
+    </label>
+
+    <label class="toggle-row" for="toggleDistractions">
+      <span class="toggle-copy">
+        <span class="toggle-title">Hide Distractions</span>
+        <span class="toggle-desc">Hide Explore, Grok, Trends &amp; Who to follow</span>
+      </span>
+      <input type="checkbox" id="toggleDistractions">
+    </label>
+
+    <label class="toggle-row" for="togglePeek">
+      <span class="toggle-copy">
+        <span class="toggle-title">Peek Hidden Posts</span>
+        <span class="toggle-desc">Dimly reveal filtered posts to audit rubric</span>
+      </span>
+      <input type="checkbox" id="togglePeek">
+    </label>
+  </section>
+
+  <footer class="actions">
+    <button type="button" id="btnOptions" class="btn btn-primary">Settings &amp; Rubric</button>
+    <button type="button" id="btnClearCache" class="btn">Clear Cache</button>
+  </footer>
+
+  <p id="toast" class="toast" role="status" aria-live="polite"></p>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

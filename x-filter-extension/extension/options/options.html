@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
+  <title>X Signal Filter — Settings</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main class="container">
+    <header class="page-header">
+      <div class="brand">
+        <img src="../icons/icon-48.png" width="32" height="32" alt="" class="logo">
+        <div>
+          <h1>X Signal Filter</h1>
+          <p class="subtitle">AI feed screening, ad removal &amp; distraction stripping for x.com</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button type="button" id="btnSyncLocal" class="btn">Sync Repo Config</button>
+        <button type="button" id="btnSaveTop" class="btn btn-primary">Save Settings</button>
+      </div>
+    </header>
+
+    <p id="statusBanner" class="status-banner" role="status" aria-live="polite" hidden></p>
+
+    <form id="settingsForm" novalidate>
+      <section class="card" aria-labelledby="keys-heading">
+        <h2 id="keys-heading">API Keys &amp; Classifier</h2>
+        <p class="hint">Stored locally in <code>chrome.storage.local</code> and sent only from the background service worker to your chosen provider.</p>
+
+        <div class="grid-3">
+          <div class="field">
+            <label for="keyTypesafe">Typesafe (Jev) API Key</label>
+            <input type="password" id="keyTypesafe" autocomplete="off" placeholder="ts_...">
+          </div>
+          <div class="field">
+            <label for="keyOpenrouter">OpenRouter API Key</label>
+            <input type="password" id="keyOpenrouter" autocomplete="off" placeholder="sk-or-...">
+          </div>
+          <div class="field">
+            <label for="keyGoogle">Google Gemini API Key</label>
+            <input type="password" id="keyGoogle" autocomplete="off" placeholder="AIza...">
+          </div>
+        </div>
+
+        <label class="inline-check" for="toggleShowKeys">
+          <input type="checkbox" id="toggleShowKeys">
+          <span>Reveal API keys</span>
+        </label>
+
+        <div class="grid-2 mt-12">
+          <div class="field">
+            <label for="provider">Primary Provider</label>
+            <select id="provider">
+              <option value="jev">Jev (Typesafe System-1)</option>
+              <option value="openrouter">OpenRouter</option>
+              <option value="gemini">Google Gemini Flash</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="fallbackProvider">Fallback Provider</label>
+            <select id="fallbackProvider">
+              <option value="openrouter">OpenRouter</option>
+              <option value="gemini">Google Gemini Flash</option>
+              <option value="jev">Jev (Typesafe System-1)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-3 mt-12">
+          <div class="field">
+            <label for="jevModel">Jev Model</label>
+            <input type="text" id="jevModel">
+          </div>
+          <div class="field">
+            <label for="openrouterModel">OpenRouter Model</label>
+            <input type="text" id="openrouterModel">
+          </div>
+          <div class="field">
+            <label for="geminiModel">Gemini Model</label>
+            <input type="text" id="geminiModel">
+          </div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="rubric-heading">
+        <h2 id="rubric-heading">Content Rubric</h2>
+        <p class="hint">Changing the rubric or thresholds automatically clears cached verdicts so your feed re-screens immediately.</p>
+
+        <div class="field">
+          <label for="includeInstructions">Prefer / Keep (Include Instructions)</label>
+          <textarea id="includeInstructions" rows="3"></textarea>
+        </div>
+
+        <div class="field mt-12">
+          <label for="excludeInstructions">Filter Out / Hide (Exclude Instructions)</label>
+          <textarea id="excludeInstructions" rows="3"></textarea>
+        </div>
+
+        <div class="topics-header mt-16">
+          <span class="label-strong">Topics</span>
+          <button type="button" id="btnAddTopic" class="btn btn-sm">+ Add Topic</button>
+        </div>
+        <div id="topicsList" class="topics-list"></div>
+      </section>
+
+      <section class="accordion" aria-label="Advanced settings and tools">
+        <details>
+          <summary>Thresholds &amp; Feed Behavior</summary>
+          <div class="details-body">
+            <div class="grid-4">
+              <div class="field">
+                <label for="minRelevance">Min Relevance (0–1)</label>
+                <input type="number" id="minRelevance" min="0" max="1" step="0.05">
+              </div>
+              <div class="field">
+                <label for="borderlineFloor">Borderline Floor (0–1)</label>
+                <input type="number" id="borderlineFloor" min="0" max="1" step="0.05">
+              </div>
+              <div class="field">
+                <label for="maxNoise">Max Noise (0–1)</label>
+                <input type="number" id="maxNoise" min="0" max="1" step="0.05">
+              </div>
+              <div class="field">
+                <label for="minSignalScore">Min Signal Score (0–2)</label>
+                <input type="number" id="minSignalScore" min="0" max="2" step="0.05">
+              </div>
+            </div>
+
+            <div class="checkbox-grid mt-12">
+              <label class="inline-check" for="allowMatchingTopic">
+                <input type="checkbox" id="allowMatchingTopic">
+                <span>Allow posts matching any non-Other topic below Max Noise</span>
+              </label>
+              <label class="inline-check" for="escalateBorderline">
+                <input type="checkbox" id="escalateBorderline">
+                <span>Escalate borderline Jev scores to fallback LLM</span>
+              </label>
+              <label class="inline-check" for="showTopicBadge">
+                <input type="checkbox" id="showTopicBadge">
+                <span>Show "SIGNAL · Topic" pills on kept posts</span>
+              </label>
+              <label class="inline-check" for="showFocusCard">
+                <input type="checkbox" id="showFocusCard">
+                <span>Show Signal Filter card in X right sidebar</span>
+              </label>
+              <label class="inline-check" for="filterHomeFeedOnly">
+                <input type="checkbox" id="filterHomeFeedOnly">
+                <span>Only run AI filter on Home feed (keep profiles, search &amp; threads unfiltered; ads still blocked)</span>
+              </label>
+            </div>
+          </div>
+        </details>
+
+        <details>
+          <summary>Live Classifier Sandbox</summary>
+          <div class="details-body">
+            <div class="field">
+              <label for="testText">Sample Post Text</label>
+              <textarea id="testText" rows="3" placeholder="Paste any tweet text to test against your current settings..."></textarea>
+            </div>
+            <div class="row-actions mt-12">
+              <button type="button" id="btnRunTest" class="btn btn-primary">Test Classifier</button>
+              <span class="hint">Uses the unsaved values currently in this form.</span>
+            </div>
+            <pre id="testOutput" class="code-out" hidden></pre>
+          </div>
+        </details>
+
+        <details>
+          <summary>Cache &amp; JSON Import / Export</summary>
+          <div class="details-body">
+            <div class="row-actions">
+              <span id="cacheInfo" class="hint">0 cached verdicts</span>
+              <button type="button" id="btnClearCache" class="btn">Clear Verdict Cache</button>
+              <button type="button" id="btnResetDefaults" class="btn">Reset Defaults</button>
+            </div>
+
+            <div class="row-actions mt-12">
+              <button type="button" id="btnExportJson" class="btn">Export Rubric JSON</button>
+              <label class="btn file-btn" for="importFile">Import JSON
+                <input type="file" id="importFile" accept="application/json" hidden>
+              </label>
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <footer class="form-footer">
+        <button type="submit" class="btn btn-primary">Save Settings</button>
+      </footer>
+    </form>
+  </main>
+
+  <script type="module" src="options.js"></script>
+</body>
+</html>

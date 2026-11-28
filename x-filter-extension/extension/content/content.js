@@ -6,12 +6,14 @@
   const root = document.documentElement;
   root.dataset.xfBlockAds = '1';
   root.dataset.xfHideDistractions = '1';
+  root.dataset.xfBlockVideoReels = '1';
   root.dataset.xfPeek = '0';
 
   let settings = {
     enabled: true,
     blockAds: true,
     hideDistractions: true,
+    blockVideoReels: true,
     showFocusCard: true,
     peekHidden: false,
     filterHomeFeedOnly: true,
@@ -44,6 +46,7 @@
   function applyRootFlags() {
     root.dataset.xfBlockAds = settings.blockAds ? '1' : '0';
     root.dataset.xfHideDistractions = settings.hideDistractions ? '1' : '0';
+    root.dataset.xfBlockVideoReels = settings.blockVideoReels !== false ? '1' : '0';
     root.dataset.xfPeek = settings.peekHidden ? '1' : '0';
   }
 
@@ -335,8 +338,8 @@
       settingsLoaded && !hasKey
         ? 'Ads blocked. Click the extension icon → Settings to add an API key.'
         : onSkippedRoute
-          ? `AI filter runs on Home feed only · ${stats.ads} ads blocked`
-          : `${stats.kept} kept · ${stats.hidden} filtered · ${stats.ads} ads blocked`;
+          ? `AI filter runs on Home feed only · ${stats.ads} Ads Blocked`
+          : `${stats.kept} Kept · ${stats.hidden} Filtered · ${stats.ads} Ads Blocked`;
 
     const signature = JSON.stringify({
       statusText,
@@ -404,11 +407,8 @@
   }
 
   function isAdElement(el, rawText) {
-    if (
-      el.querySelector(
-        'a[href*="twclid="], [data-testid="placementTracking"], [data-testid="promotedIndicator"]'
-      )
-    ) {
+    // Never check [data-testid="placementTracking"] — X uses it to wrap organic video players!
+    if (el.querySelector('a[href*="twclid="], [data-testid="promotedIndicator"]')) {
       return true;
     }
     if (/\bad from\s+\S+/i.test(rawText)) {
@@ -417,6 +417,7 @@
     const leaves = el.querySelectorAll('span, div, a, p');
     for (const node of leaves) {
       if (node.children.length > 0) continue;
+      if (node.closest('[data-testid="tweetText"]')) continue;
       const t = (node.textContent || '').trim();
       if (!t || t.length > 60) continue;
       const low = t.toLowerCase();
@@ -433,6 +434,65 @@
       if (!hasPlainStatusLink) return true;
     }
     return false;
+  }
+
+  function isInXVideoViewer() {
+    if (settings.blockVideoReels === false) return false;
+    const p = location.pathname || '';
+    if (
+      p.includes('/mediaviewer') ||
+      /\/video\/\d+/.test(p) ||
+      p.startsWith('/i/immersive_media_viewer') ||
+      p.startsWith('/i/videos')
+    ) {
+      return true;
+    }
+    return Boolean(
+      document.querySelector(
+        '[role="dialog"] video, [aria-modal="true"] video, [data-testid*="immersive"] video, [class*="snap-y"] video'
+      )
+    );
+  }
+
+  function isInsideRepliesScrollArea(target) {
+    if (!target || typeof target.closest !== 'function') return false;
+    return Boolean(
+      target.closest(
+        '[aria-label*="Timeline: Conversation" i], [aria-label*="Replies" i], [data-testid="reply"]'
+      )
+    );
+  }
+
+  function lockXVideoReels() {
+    if (settings.blockVideoReels === false) {
+      document.querySelectorAll('.xf-reel-locked').forEach((el) => {
+        el.classList.remove('xf-reel-locked');
+      });
+      document.querySelectorAll('.xf-reel-slide-blocked').forEach((el) => {
+        el.classList.remove('xf-reel-slide-blocked');
+      });
+      return;
+    }
+    if (!isInXVideoViewer()) return;
+
+    const scrollers = document.querySelectorAll(
+      '[class*="snap-y"], [data-testid*="immersive"]'
+    );
+    scrollers.forEach((el) => {
+      if (!el.querySelector('video')) return;
+      if (!el.classList.contains('xf-reel-locked')) {
+        el.classList.add('xf-reel-locked');
+      }
+      if (el.scrollTop !== 0) {
+        el.scrollTop = 0;
+      }
+      if (el.matches('[class*="snap-y"]')) {
+        const slides = Array.from(el.children);
+        slides.forEach((slide, idx) => {
+          slide.classList.toggle('xf-reel-slide-blocked', idx > 0);
+        });
+      }
+    });
   }
 
   function getXRowTarget(articleEl) {
@@ -558,6 +618,7 @@
   function scanFeed() {
     applyRootFlags();
     updateXSidebar();
+    lockXVideoReels();
 
     const cards = findXTopLevelArticles();
     const batch = [];
@@ -710,6 +771,64 @@
 
     window.addEventListener('scroll', scheduleCardPosition, { passive: true });
     window.addEventListener('resize', scheduleCardPosition, { passive: true });
+
+    // Block vertical wheel / touch swipe / arrow-key scrolling to next videos inside X's video viewer,
+    // while keeping the opened video playable and replies sidebar scrollable.
+    let touchStartX = 0;
+    let touchStartY = 0;
+    document.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches && e.touches.length === 1) {
+          touchStartX = e.touches[0].clientX;
+          touchStartY = e.touches[0].clientY;
+        }
+      },
+      { passive: true, capture: true }
+    );
+
+    document.addEventListener(
+      'touchmove',
+      (e) => {
+        if (!isInXVideoViewer() || !e.touches || e.touches.length !== 1) return;
+        if (isInsideRepliesScrollArea(e.target)) return;
+        const dx = Math.abs(e.touches[0].clientX - touchStartX);
+        const dy = Math.abs(e.touches[0].clientY - touchStartY);
+        if (dy > dx && dy > 6) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      },
+      { passive: false, capture: true }
+    );
+
+    document.addEventListener(
+      'wheel',
+      (e) => {
+        if (!isInXVideoViewer()) return;
+        if (isInsideRepliesScrollArea(e.target)) return;
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      },
+      { passive: false, capture: true }
+    );
+
+    document.addEventListener(
+      'keydown',
+      (e) => {
+        if (!isInXVideoViewer()) return;
+        const tag = e.target?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
+        if (isInsideRepliesScrollArea(e.target)) return;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'PageDown' || e.key === 'PageUp') {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      },
+      { capture: true }
+    );
   }
 
   init();

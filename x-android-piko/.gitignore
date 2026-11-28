@@ -1,0 +1,12 @@
+# Binaries, base APKM, builds, keystores, and local API secrets — never commit
+vendor/
+work/
+dist/
+local_config.json
+*.keystore
+*.jks
+*.apk
+*.apkm
+*.mpp
+*.jar
+.DS_Store

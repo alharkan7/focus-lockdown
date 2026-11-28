@@ -27,6 +27,7 @@ const els = {
   showTopicBadge: document.getElementById('showTopicBadge'),
   showFocusCard: document.getElementById('showFocusCard'),
   filterHomeFeedOnly: document.getElementById('filterHomeFeedOnly'),
+  blockVideoReels: document.getElementById('blockVideoReels'),
   testText: document.getElementById('testText'),
   btnRunTest: document.getElementById('btnRunTest'),
   testOutput: document.getElementById('testOutput'),
@@ -106,6 +107,7 @@ function populateForm(settings) {
 
   els.showFocusCard.checked = Boolean(settings.showFocusCard);
   els.filterHomeFeedOnly.checked = settings.filterHomeFeedOnly !== false;
+  els.blockVideoReels.checked = settings.blockVideoReels !== false;
 }
 
 function collectFormSettings() {
@@ -125,6 +127,7 @@ function collectFormSettings() {
     ...loadedSettings,
     showFocusCard: els.showFocusCard.checked,
     filterHomeFeedOnly: els.filterHomeFeedOnly.checked,
+    blockVideoReels: els.blockVideoReels.checked,
     apiKeys: {
       typesafe: els.keyTypesafe.value.trim(),
       openrouter: els.keyOpenrouter.value.trim(),

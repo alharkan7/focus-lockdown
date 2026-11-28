@@ -42,6 +42,7 @@ export const DEFAULT_SETTINGS = {
   enabled: true,
   blockAds: true,
   hideDistractions: true,
+  blockVideoReels: true,
   showFocusCard: true,
   peekHidden: false,
   filterHomeFeedOnly: true,

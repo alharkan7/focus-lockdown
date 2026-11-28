@@ -86,17 +86,15 @@ html[data-xf-peek="1"] .xf-hidden:not(.xf-ad) * {
   border: 0 !important;
 }
 
-/* Frame-0 CSS collapse of X ads (feed + replies) when ad blocking is enabled */
-html[data-xf-block-ads="1"] [data-testid="placementTracking"],
+/* Frame-0 CSS collapse of X ads (feed + replies) when ad blocking is enabled.
+   NOTE: Never match [data-testid="placementTracking"] — X wraps organic video players in placementTracking! */
 html[data-xf-block-ads="1"] [data-testid="promotedIndicator"] {
   display: none !important;
 }
 
 html[data-xf-block-ads="1"] li:has(a[href*="twclid="]) > *,
-html[data-xf-block-ads="1"] li:has([data-testid="placementTracking"]) > *,
 html[data-xf-block-ads="1"] li:has([data-testid="promotedIndicator"]) > *,
 html[data-xf-block-ads="1"] [data-testid="cellInnerDiv"]:has(a[href*="twclid="]) > *,
-html[data-xf-block-ads="1"] [data-testid="cellInnerDiv"]:has([data-testid="placementTracking"]) > *,
 html[data-xf-block-ads="1"] [data-testid="cellInnerDiv"]:has([data-testid="promotedIndicator"]) > * {
   display: block !important;
   height: 1px !important;
@@ -112,11 +110,30 @@ html[data-xf-block-ads="1"] [data-testid="cellInnerDiv"]:has([data-testid="promo
 }
 
 html[data-xf-block-ads="1"] li:has(a[href*="twclid="]) > * *,
-html[data-xf-block-ads="1"] li:has([data-testid="placementTracking"]) > * *,
 html[data-xf-block-ads="1"] li:has([data-testid="promotedIndicator"]) > * *,
 html[data-xf-block-ads="1"] [data-testid="cellInnerDiv"]:has(a[href*="twclid="]) > * *,
-html[data-xf-block-ads="1"] [data-testid="cellInnerDiv"]:has([data-testid="placementTracking"]) > * *,
 html[data-xf-block-ads="1"] [data-testid="cellInnerDiv"]:has([data-testid="promotedIndicator"]) > * * {
+  display: none !important;
+}
+
+/* Keep clicked videos 100% playable, but block TikTok-style endless vertical scroll to next videos */
+html[data-xf-block-video-reels="1"] [class*="snap-y"]:has(video),
+html[data-xf-block-video-reels="1"] [data-testid*="immersive"]:has(video),
+html[data-xf-block-video-reels="1"] .xf-reel-locked {
+  overflow-y: hidden !important;
+  scroll-snap-type: none !important;
+  overscroll-behavior-y: none !important;
+  touch-action: pan-x pinch-zoom !important;
+}
+
+html[data-xf-block-video-reels="1"] [class*="snap-y"]:has(video) > :nth-child(n + 2),
+html[data-xf-block-video-reels="1"] .xf-reel-slide-blocked,
+html[data-xf-block-video-reels="1"] [role="dialog"] button[aria-label="Next video" i],
+html[data-xf-block-video-reels="1"] [role="dialog"] button[aria-label="Previous video" i],
+html[data-xf-block-video-reels="1"] [aria-modal="true"] button[aria-label="Next video" i],
+html[data-xf-block-video-reels="1"] [aria-modal="true"] button[aria-label="Previous video" i],
+html[data-xf-block-video-reels="1"] [data-testid*="immersive"] button[aria-label="Next video" i],
+html[data-xf-block-video-reels="1"] [data-testid*="immersive"] button[aria-label="Previous video" i] {
   display: none !important;
 }
 

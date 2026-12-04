@@ -3,14 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="color-scheme" content="light dark">
-  <title>X Signal Filter</title>
+  <title>Signal Filter</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
   <header class="header">
     <div class="brand">
       <img src="../icons/icon-48.png" width="24" height="24" alt="" class="logo">
-      <h1>X Signal Filter</h1>
+      <h1>Signal Filter</h1>
+      <span id="siteBadge" class="pill pill-muted" hidden></span>
     </div>
     <span id="statusPill" class="pill pill-muted">Loading…</span>
   </header>
@@ -53,7 +54,7 @@
     <label class="toggle-row" for="toggleAds">
       <span class="toggle-copy">
         <span class="toggle-title">Block Ads</span>
-        <span class="toggle-desc">Collapse promoted posts &amp; reply ads</span>
+        <span class="toggle-desc">Collapse promoted &amp; sponsored posts</span>
       </span>
       <input type="checkbox" id="toggleAds">
     </label>
@@ -61,7 +62,7 @@
     <label class="toggle-row" for="toggleDistractions">
       <span class="toggle-copy">
         <span class="toggle-title">Hide Distractions</span>
-        <span class="toggle-desc">Hide Explore, Grok, Trends &amp; Who to follow</span>
+        <span class="toggle-desc">Hide Trends, News, Puzzles &amp; sidebar clutter</span>
       </span>
       <input type="checkbox" id="toggleDistractions">
     </label>

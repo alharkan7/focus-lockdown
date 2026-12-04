@@ -1,8 +1,8 @@
 export const STORAGE_KEYS = {
-  SETTINGS: 'xf_settings',
-  CACHE: 'xf_verdict_cache',
-  RUBRIC_HASH: 'xf_rubric_hash',
-  TAB_STATS: 'xf_tab_stats',
+  SETTINGS: 'sf_settings',
+  CACHE: 'sf_verdict_cache',
+  RUBRIC_HASH: 'sf_rubric_hash',
+  TAB_STATS: 'sf_tab_stats',
 };
 
 export const DEFAULT_RUBRIC = {
@@ -19,23 +19,23 @@ export const DEFAULT_RUBRIC = {
   allowMatchingTopic: true,
   escalateBorderline: false,
   topics: {
-    AI: 'Artificial intelligence, LLMs, machine learning, agents, neural networks, AI tools or demos',
-    Science: 'Physics, biology, chemistry, mathematics, neuroscience, scientific discoveries',
-    Research: 'Academic papers, preprints, benchmarks, experiments, technical explainers, PhD or lab research',
-    Tech: 'Software engineering, coding, systems, developer tools, hardware, tech news',
-    Startups: 'Startups, business strategy, entrepreneurship, venture funding, grants, product launches, indie building',
-    Opportunities: 'Scholarships, fellowships, research grants, internships, job vacancies, hiring announcements, competitions, and career or academic opportunities',
+    AI: 'Artificial intelligence, LLMs, machine learning, NLP, AI agents, neural networks, RAG, multimodal AI, AI tools or demos',
+    Science: 'Physics, biology, chemistry, mathematics, neuroscience, scientific discoveries, science communication',
+    Research: 'Academic papers, preprints, benchmarks, experiments, computational communication, computational social science, digital media, fact-checking, misinformation, AI in research or education, calls for papers, PhD or lab research',
+    Tech: 'Software engineering, full-stack development, coding, systems, data engineering, developer tools, hardware, tech news',
+    Startups: 'Startups, business strategy, entrepreneurship, venture funding, accelerators, residencies, product launches, indie building',
+    Opportunities: 'Job vacancies, hiring announcements, and openings in AI engineering, machine learning, software engineering, data science, research scientist or engineer, visiting researcher, research assistant, lecturer, or founding engineer roles; scholarships, fellowships, research grants, calls for papers, internships, competitions, and career or academic opportunities',
     Other: 'Everything else outside AI, science, research, tech, startups, business, and career/academic opportunities',
   },
   signalCriteria: [
-    'Low signal, superficial filler, clickbait, meme, or spam',
-    'Medium signal, interesting update, useful link, commentary, opportunity announcement, or practical demo',
-    'High signal, deep technical insight, original research, substantive business analysis, or high-value opportunity',
+    'Low signal: superficial filler, clickbait, meme, spam, generic motivational platitude, engagement bait, complaining, venting, ranting, or petty/judgmental/cynical/snarky commentary (julid, nyinyir, sambat, sindir)',
+    'Medium signal: interesting update, useful link, substantive commentary, job vacancy or opportunity announcement, call for papers, or practical demo',
+    'High signal: deep technical insight, original research, rigorous benchmark or engineering breakdown, substantive business analysis, or high-value career/academic/research opportunity',
   ],
   includeInstructions:
-    'AI, machine learning, science, research, software engineering, tech news, startups, business, funding, grants, scholarships, fellowships, job vacancies, hiring, or career and academic opportunities',
+    'AI, LLMs, AI agents, machine learning, NLP, data science, software engineering, full-stack engineering, tech news, science, academic research, computational communication, digital media, fact-checking, science communication, AI in research or education, startups, venture funding, accelerators, research grants, scholarships, fellowships, calls for papers, and job vacancies or hiring announcements for AI, ML, research, data science, software engineering, or academic roles',
   excludeInstructions:
-    'Drama, politics, ragebait, celebrity gossip, mindless memes, clickbait, or shallow engagement farming',
+    'Drama, politics, ragebait, celebrity gossip, mindless memes, clickbait, shallow engagement farming or bait questions (e.g. "agree?", "setuju gak?", "menurut kalian?", "comment X to get PDF"), generic motivational quotes, humblebrags, performative corporate platitudes, unrelated sales pitches, complaining, venting, ranting, workplace/HR/salary gripes, or petty, judgmental, shady, spiteful, snarky, passive-aggressive, or cynical posts mocking or policing others (including Bahasa Indonesia julid, nyinyir, sambat, ngeluh, sindir, or curhat posts)',
 };
 
 export const DEFAULT_SETTINGS = {
@@ -46,6 +46,10 @@ export const DEFAULT_SETTINGS = {
   showFocusCard: true,
   peekHidden: false,
   filterHomeFeedOnly: true,
+  sites: {
+    x: true,
+    linkedin: true,
+  },
   apiKeys: {
     typesafe: '',
     openrouter: '',
@@ -74,6 +78,11 @@ export function mergeSettings(base, override) {
     ...DEFAULT_SETTINGS,
     ...b,
     ...o,
+    sites: {
+      ...DEFAULT_SETTINGS.sites,
+      ...(b.sites || {}),
+      ...(o.sites || {}),
+    },
     apiKeys: {
       ...DEFAULT_SETTINGS.apiKeys,
       ...(b.apiKeys || {}),

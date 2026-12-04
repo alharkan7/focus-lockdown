@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="color-scheme" content="light dark">
-  <title>X Signal Filter — Settings</title>
+  <title>Signal Filter — Settings</title>
   <link rel="stylesheet" href="options.css">
 </head>
 <body>
@@ -12,8 +12,8 @@
       <div class="brand">
         <img src="../icons/icon-48.png" width="32" height="32" alt="" class="logo">
         <div>
-          <h1>X Signal Filter</h1>
-          <p class="subtitle">AI feed screening, ad removal &amp; distraction stripping for x.com</p>
+          <h1>Signal Filter</h1>
+          <p class="subtitle">AI feed screening, ad removal &amp; distraction stripping for X and LinkedIn</p>
         </div>
       </div>
       <div class="header-actions">
@@ -129,6 +129,14 @@
             </div>
 
             <div class="checkbox-grid mt-12">
+              <label class="inline-check" for="siteX">
+                <input type="checkbox" id="siteX">
+                <span>Enable on X (x.com)</span>
+              </label>
+              <label class="inline-check" for="siteLinkedIn">
+                <input type="checkbox" id="siteLinkedIn">
+                <span>Enable on LinkedIn (linkedin.com)</span>
+              </label>
               <label class="inline-check" for="allowMatchingTopic">
                 <input type="checkbox" id="allowMatchingTopic">
                 <span>Allow posts matching any non-Other topic below Max Noise</span>
@@ -143,15 +151,15 @@
               </label>
               <label class="inline-check" for="showFocusCard">
                 <input type="checkbox" id="showFocusCard">
-                <span>Show Signal Filter card in X right sidebar</span>
+                <span>Show Signal Filter card in right sidebar (X &amp; LinkedIn)</span>
               </label>
               <label class="inline-check" for="filterHomeFeedOnly">
                 <input type="checkbox" id="filterHomeFeedOnly">
-                <span>Only run AI filter on Home feed (keep profiles, search &amp; threads unfiltered; ads still blocked)</span>
+                <span>Only run AI filter on Home feed (keep profiles, jobs, search &amp; threads unfiltered; ads still blocked)</span>
               </label>
               <label class="inline-check" for="blockVideoReels">
                 <input type="checkbox" id="blockVideoReels">
-                <span>Play clicked videos, but block endless vertical scroll to next videos</span>
+                <span>X: Play clicked videos, but block endless vertical scroll to next videos</span>
               </label>
             </div>
           </div>
@@ -161,8 +169,15 @@
           <summary>Live Classifier Sandbox</summary>
           <div class="details-body">
             <div class="field">
+              <label for="testPlatform">Platform</label>
+              <select id="testPlatform">
+                <option value="x">X (x.com)</option>
+                <option value="linkedin">LinkedIn (linkedin.com)</option>
+              </select>
+            </div>
+            <div class="field mt-12">
               <label for="testText">Sample Post Text</label>
-              <textarea id="testText" rows="3" placeholder="Paste any tweet text to test against your current settings..."></textarea>
+              <textarea id="testText" rows="3" placeholder="Paste any X or LinkedIn post text to test against your current settings..."></textarea>
             </div>
             <div class="row-actions mt-12">
               <button type="button" id="btnRunTest" class="btn btn-primary">Test Classifier</button>

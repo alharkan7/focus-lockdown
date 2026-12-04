@@ -1,0 +1,189 @@
+/* Signal Filter (LinkedIn) — Screening states, ad/distraction removal & native right-sidebar card */
+
+.sf-li-pending {
+  filter: blur(8px) !important;
+  opacity: 0.16 !important;
+  pointer-events: none !important;
+  transition: opacity 140ms ease, filter 140ms ease !important;
+}
+
+.sf-li-allowed {
+  filter: none !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  transition: opacity 140ms ease, filter 140ms ease !important;
+}
+
+.sf-li-hidden {
+  display: none !important;
+}
+
+/* Peek mode: dimly reveal non-ad filtered posts so you can audit rubric strictness */
+html[data-sf-li-peek="1"] .sf-li-hidden:not(.sf-li-ad) {
+  display: block !important;
+  opacity: 0.45 !important;
+  pointer-events: auto !important;
+  outline: 1px dashed rgba(245, 158, 11, 0.58) !important;
+  outline-offset: -2px !important;
+}
+
+.sf-li-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 2px 8px;
+  margin: 8px 16px 4px 16px;
+  border-radius: 999px;
+  background: rgba(10, 102, 194, 0.14);
+  color: #0a66c2;
+  border: 1px solid rgba(10, 102, 194, 0.32);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+.sf-li-badge-hidden {
+  background: rgba(245, 158, 11, 0.16);
+  color: #d97706;
+  border-color: rgba(245, 158, 11, 0.42);
+}
+
+.sf-li-sidebar-hidden,
+.sf-li-chrome-hidden,
+.sf-li-ad-hidden {
+  display: none !important;
+  height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+}
+
+/* Frame-0 display ad removal across LinkedIn pages */
+html[data-sf-li-block-ads="1"] .ad-banner-container,
+html[data-sf-li-block-ads="1"] section.ad-banner-container,
+html[data-sf-li-block-ads="1"] [data-ad-banner],
+html[data-sf-li-block-ads="1"] [data-test-id*="ad-banner"],
+html[data-sf-li-block-ads="1"] iframe[title*="advertisement" i],
+html[data-sf-li-block-ads="1"] iframe[src*="doubleclick"],
+html[data-sf-li-block-ads="1"] iframe[src*="/li/track"],
+html[data-sf-li-block-ads="1"] aside:has(> .ad-banner-container) > .ad-banner-container,
+html[data-sf-li-block-ads="1"] [data-view-name*="ad-banner" i] {
+  display: none !important;
+}
+
+/* Frame-0 header Premium upsell removal across all LinkedIn pages */
+html[data-sf-li-hide-chrome="1"] a.premium-upsell-link,
+html[data-sf-li-hide-chrome="1"] header a[href*="/premium"],
+html[data-sf-li-hide-chrome="1"] nav a[href*="/premium"],
+html[data-sf-li-hide-chrome="1"] .global-nav a[href*="/premium"],
+html[data-sf-li-hide-chrome="1"] header li:has(> a[href*="/premium"]),
+html[data-sf-li-hide-chrome="1"] nav li:has(> a[href*="/premium"]),
+html[data-sf-li-hide-chrome="1"] .global-nav__primary-item:has(a[href*="/premium"]),
+html[data-sf-li-hide-chrome="1"] header [data-view-name*="premium" i] {
+  display: none !important;
+}
+
+/* Frame-0 Home-feed distraction UI removal */
+html[data-sf-li-hide-distractions="1"] .news-module,
+html[data-sf-li-hide-distractions="1"] [data-view-name="news-module"],
+html[data-sf-li-hide-distractions="1"] [data-view-name="games-module"] {
+  display: none !important;
+}
+
+/* Native LinkedIn-styled Signal Filter card pinned cleanly in the right sidebar */
+#sf-li-focus-card {
+  position: sticky;
+  top: 72px;
+  z-index: 2;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0 0 12px 0;
+  padding: 14px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--sf-border, rgba(0, 0, 0, 0.08));
+  background: var(--sf-bg, #ffffff);
+  color: var(--sf-fg, rgba(0, 0, 0, 0.9));
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  line-height: 1.35;
+}
+
+#sf-li-focus-card.sf-li-fixed {
+  position: fixed;
+  margin: 0;
+}
+
+body:has([role="dialog"][aria-modal="true"]) #sf-li-focus-card.sf-li-fixed {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+#sf-li-focus-card .sf-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+#sf-li-focus-card .sf-card-title {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+#sf-li-focus-card .sf-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--sf-accent-bg, rgba(10, 102, 194, 0.14));
+  color: var(--sf-accent, #0a66c2);
+}
+
+#sf-li-focus-card .sf-pill-warn {
+  background: rgba(217, 119, 6, 0.16);
+  color: #d97706;
+}
+
+#sf-li-focus-card .sf-pill-muted {
+  background: rgba(113, 118, 123, 0.18);
+  color: var(--sf-muted, rgba(0, 0, 0, 0.6));
+}
+
+#sf-li-focus-card .sf-topic-list {
+  display: flex;
+  flex-direction: column;
+}
+
+#sf-li-focus-card .sf-topic-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 0;
+  border-top: 1px solid var(--sf-border, rgba(0, 0, 0, 0.08));
+}
+
+#sf-li-focus-card .sf-topic-row:first-child {
+  border-top: none;
+  padding-top: 2px;
+}
+
+#sf-li-focus-card .sf-topic-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sf-fg, rgba(0, 0, 0, 0.9));
+}
+
+#sf-li-focus-card .sf-topic-count {
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--sf-muted, rgba(0, 0, 0, 0.6));
+}
+
+#sf-li-focus-card .sf-card-foot {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--sf-border, rgba(0, 0, 0, 0.08));
+  font-size: 12px;
+  color: var(--sf-muted, rgba(0, 0, 0, 0.6));
+}

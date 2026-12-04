@@ -67,10 +67,16 @@ async function fetchJsonWithTimeout(url, options) {
   }
 }
 
+function formatPlatformLabel(platform) {
+  if (String(platform || '').toLowerCase() === 'linkedin') return 'LinkedIn';
+  return 'X';
+}
+
 export async function classifyWithJev(item, rubric, apiKey, escalatorFn = null) {
+  const platformLabel = formatPlatformLabel(item.platform);
   const payload = {
     model: rubric.jevModel || 'jev-latest',
-    state: `Platform: X | Text: ${item.text}`,
+    state: `Platform: ${platformLabel} | Text: ${item.text}`,
     questions: {
       is_relevant: {
         type: 'noul',
@@ -132,13 +138,14 @@ export async function classifyWithOpenRouter(item, rubric, apiKey) {
     '- "signal_score": number from 0.0 (low filler) to 2.0 (deep technical insight)',
   ].join('\n');
 
+  const platformLabel = formatPlatformLabel(item.platform);
   const payload = {
     model: rubric.openrouterModel || 'google/gemini-3.8-flash',
     temperature: 0.0,
     response_format: { type: 'json_object' },
     messages: [
       { role: 'system', content: systemPrompt },
-      { role: 'user', content: `Platform: X\nText: ${item.text}` },
+      { role: 'user', content: `Platform: ${platformLabel}\nText: ${item.text}` },
     ],
   };
 
@@ -147,8 +154,8 @@ export async function classifyWithOpenRouter(item, rubric, apiKey) {
     headers: {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
-      'HTTP-Referer': 'https://x-signal-filter.local',
-      'X-Title': 'X Signal Filter',
+      'HTTP-Referer': 'https://signal-filter.local',
+      'X-Title': 'Signal Filter',
     },
     body: JSON.stringify(payload),
   });
@@ -161,9 +168,10 @@ export async function classifyWithOpenRouter(item, rubric, apiKey) {
 }
 
 export async function classifyWithGemini(item, rubric, apiKey) {
+  const platformLabel = formatPlatformLabel(item.platform);
   const topicsList = Object.keys(rubric.topics || {}).sort().join(', ');
   const prompt = [
-    'Classify this X feed item. Return ONLY JSON with:',
+    `Classify this ${platformLabel} feed item. Return ONLY JSON with:`,
     `{"is_relevant": 0.0-1.0, "is_noise": 0.0-1.0, "topic": one of [${topicsList}], "signal_score": 0.0-2.0}`,
     `Include criteria: ${rubric.includeInstructions}`,
     `Exclude criteria: ${rubric.excludeInstructions}`,
@@ -263,7 +271,7 @@ export async function classifyItem(item, settings) {
       return await candidate.fn(item, rubric);
     } catch (err) {
       lastErr = err;
-      console.warn(`[X Signal Filter] ${candidate.name} failed for ${item.id}:`, err?.message || err);
+      console.warn(`[Signal Filter] ${candidate.name} failed for ${item.id}:`, err?.message || err);
     }
   }
 

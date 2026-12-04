@@ -3,7 +3,7 @@
 Read-only helper that copies API keys from ../.env and the screening rubric from
 ../config/criteria.yaml into extension/local_defaults.json (gitignored).
 
-Does NOT modify any file outside x-filter-extension/.
+Does NOT modify any file outside signal-filter-extension/.
 """
 
 from __future__ import annotations

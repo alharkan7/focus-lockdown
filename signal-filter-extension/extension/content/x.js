@@ -17,6 +17,10 @@
     showFocusCard: true,
     peekHidden: false,
     filterHomeFeedOnly: true,
+    sites: {
+      x: true,
+      linkedin: true,
+    },
     rubric: {
       showTopicBadge: false,
       topics: {
@@ -39,14 +43,22 @@
   let rafScheduled = false;
   let cardPosRaf = false;
   let activeSearchBox = null;
+  let activeSearchHeader = null;
+  let searchBoxResizeObserver = null;
+  let observedSearchBox = null;
   let scanTimer = null;
   let statsTimer = null;
   let lastHref = location.href;
 
+  function isSiteEnabled() {
+    return settings.sites?.x !== false;
+  }
+
   function applyRootFlags() {
-    root.dataset.xfBlockAds = settings.blockAds ? '1' : '0';
-    root.dataset.xfHideDistractions = settings.hideDistractions ? '1' : '0';
-    root.dataset.xfBlockVideoReels = settings.blockVideoReels !== false ? '1' : '0';
+    const active = isSiteEnabled();
+    root.dataset.xfBlockAds = active && settings.blockAds ? '1' : '0';
+    root.dataset.xfHideDistractions = active && settings.hideDistractions ? '1' : '0';
+    root.dataset.xfBlockVideoReels = active && settings.blockVideoReels !== false ? '1' : '0';
     root.dataset.xfPeek = settings.peekHidden ? '1' : '0';
   }
 
@@ -79,6 +91,7 @@
     });
 
     return {
+      platform: 'x',
       kept,
       hidden,
       ads,
@@ -198,6 +211,86 @@
     }
   }
 
+  function isTransparentColor(color) {
+    if (!color || color === 'transparent') return true;
+    if (/\/\s*0(?:\.0+)?\s*\)$/.test(color)) return true;
+    const m = color.match(/^rgba\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*,\s*([\d.]+)\s*\)$/i);
+    return Boolean(m && Number(m[1]) === 0);
+  }
+
+  function findSearchPill(searchEl, sidebar) {
+    const inputEl = searchEl.matches('input')
+      ? searchEl
+      : searchEl.querySelector(
+          'input[data-testid="SearchBox_Search_Input"], input[placeholder*="Search" i], input[aria-label*="Search" i], input[type="search"], input'
+        ) || searchEl;
+
+    const bodyBg = getComputedStyle(document.body).backgroundColor || '';
+    let bestPill = null;
+    let bestRect = null;
+    let cur = inputEl;
+
+    while (cur && cur !== sidebar && cur !== document.body) {
+      const rect = cur.getBoundingClientRect();
+      if (rect.height > 64) break;
+
+      if (rect.width >= 120 && rect.height >= 24) {
+        const cs = getComputedStyle(cur);
+        const radius = Math.max(
+          parseFloat(cs.borderTopLeftRadius) || 0,
+          parseFloat(cs.borderTopRightRadius) || 0,
+          parseFloat(cs.borderBottomLeftRadius) || 0,
+          parseFloat(cs.borderBottomRightRadius) || 0
+        );
+        const hasDistinctBg = !isTransparentColor(cs.backgroundColor) && cs.backgroundColor !== bodyBg;
+        const hasBoxBorder =
+          (parseFloat(cs.borderLeftWidth) || 0) > 0 &&
+          (parseFloat(cs.borderRightWidth) || 0) > 0 &&
+          cs.borderLeftStyle !== 'none' &&
+          cs.borderRightStyle !== 'none' &&
+          !isTransparentColor(cs.borderLeftColor) &&
+          !isTransparentColor(cs.borderRightColor);
+        const hasRing =
+          Boolean(cs.boxShadow && cs.boxShadow !== 'none') ||
+          ((parseFloat(cs.outlineWidth) || 0) > 0 && cs.outlineStyle !== 'none');
+
+        if (radius >= 6 && (hasDistinctBg || hasBoxBorder || hasRing)) {
+          if (!bestPill || bestPill === inputEl || Math.abs(rect.width - bestRect.width) <= 12) {
+            bestPill = cur;
+            bestRect = rect;
+          }
+        }
+      }
+
+      cur = cur.parentElement;
+    }
+
+    if (bestPill) return bestPill;
+
+    const form = searchEl.closest('form[role="search"]');
+    if (form) {
+      const formRect = form.getBoundingClientRect();
+      if (formRect.width >= 120 && formRect.height > 0 && formRect.height <= 64) {
+        return form;
+      }
+    }
+    return inputEl;
+  }
+
+  function observeSearchBox(el) {
+    if (observedSearchBox === el) return;
+    if (searchBoxResizeObserver) {
+      searchBoxResizeObserver.disconnect();
+    }
+    observedSearchBox = el || null;
+    if (el && typeof ResizeObserver === 'function') {
+      if (!searchBoxResizeObserver) {
+        searchBoxResizeObserver = new ResizeObserver(() => scheduleCardPosition());
+      }
+      searchBoxResizeObserver.observe(el);
+    }
+  }
+
   function positionFocusCard() {
     const card = document.getElementById('xf-focus-card');
     if (!card) return;
@@ -210,9 +303,16 @@
       card.style.display = 'none';
       return;
     }
-    const top = Math.max(16, Math.round(rect.bottom + 16));
-    const left = Math.round(rect.left);
-    const width = Math.round(rect.width);
+    let minTop = rect.bottom + 16;
+    if (activeSearchHeader && activeSearchHeader.isConnected) {
+      const headerRect = activeSearchHeader.getBoundingClientRect();
+      if (headerRect.height > 0 && headerRect.height <= 72) {
+        minTop = Math.max(minTop, headerRect.bottom + 12);
+      }
+    }
+    const top = Math.max(16, Math.round(minTop));
+    const left = Math.round(rect.left * 2) / 2;
+    const width = Math.round(rect.width * 2) / 2;
     card.style.display = 'block';
     card.style.top = `${top}px`;
     card.style.left = `${left}px`;
@@ -230,13 +330,16 @@
 
   function updateXSidebar(statsOverride) {
     const existingCard = document.getElementById('xf-focus-card');
-    if (!settings.hideDistractions) {
+    const siteOn = isSiteEnabled();
+    if (!siteOn || !settings.hideDistractions) {
       document.querySelectorAll('.xf-sidebar-hidden').forEach((el) => {
         el.classList.remove('xf-sidebar-hidden');
       });
     }
-    if (!settings.showFocusCard) {
+    if (!siteOn || !settings.showFocusCard) {
       activeSearchBox = null;
+      activeSearchHeader = null;
+      observeSearchBox(null);
       if (existingCard) existingCard.remove();
       return;
     }
@@ -275,21 +378,26 @@
 
     if (!sidebar || !searchEl) {
       activeSearchBox = null;
+      activeSearchHeader = null;
+      observeSearchBox(null);
       if (existingCard) existingCard.style.display = 'none';
       return;
     }
 
-    let searchBox = searchEl.closest('form[role="search"]') || searchEl;
-    while (searchBox.parentElement && searchBox.parentElement !== sidebar) {
-      const parentRect = searchBox.parentElement.getBoundingClientRect();
+    const searchPill = findSearchPill(searchEl, sidebar);
+    let searchHeader = searchEl.closest('form[role="search"]') || searchPill;
+    while (searchHeader.parentElement && searchHeader.parentElement !== sidebar) {
+      const parentRect = searchHeader.parentElement.getBoundingClientRect();
       if (parentRect.height > 72) break;
-      searchBox = searchBox.parentElement;
+      searchHeader = searchHeader.parentElement;
     }
 
-    activeSearchBox = searchBox;
+    activeSearchBox = searchPill;
+    activeSearchHeader = searchHeader;
+    observeSearchBox(searchPill);
 
     // Hide distracting sibling sidebar modules while keeping Search intact
-    let cur = searchBox;
+    let cur = searchHeader;
     while (cur && cur.parentElement && cur !== sidebar) {
       const parent = cur.parentElement;
       const siblings = Array.from(parent.children);
@@ -530,7 +638,7 @@
       }
     }
 
-    if (settings.blockAds && isAdElement(articleEl, rawText)) {
+    if (isSiteEnabled() && settings.blockAds && isAdElement(articleEl, rawText)) {
       const adId = canonicalId || `x:ad:${rawText.slice(0, 48)}`;
       if (!verdictMap.has(adId)) {
         verdictMap.set(adId, { allow: false, topic: 'Ad', isAd: true });
@@ -541,8 +649,8 @@
 
     if (!canonicalId) return null;
 
-    // Never blur or hide when paused, missing API key, or on skipped routes (threads / search)
-    if (!settings.enabled || (settingsLoaded && !hasKey) || isSkippedRoute()) {
+    // Never blur or hide when paused, site disabled, missing API key, or on skipped routes (threads / search)
+    if (!isSiteEnabled() || !settings.enabled || (settingsLoaded && !hasKey) || isSkippedRoute()) {
       queueDomUpdate(rowTarget, canonicalId, 'allowed', '', false);
       return { handled: true };
     }
@@ -667,10 +775,10 @@
       if (!id) return;
       const isAd = el.dataset.xfAd === '1';
       if (isAd) {
-        queueDomUpdate(el, id, settings.blockAds ? 'hidden' : 'allowed', 'Ad', isAd);
+        queueDomUpdate(el, id, isSiteEnabled() && settings.blockAds ? 'hidden' : 'allowed', 'Ad', isAd);
         return;
       }
-      if (!settings.enabled || (settingsLoaded && !hasKey) || isSkippedRoute()) {
+      if (!isSiteEnabled() || !settings.enabled || (settingsLoaded && !hasKey) || isSkippedRoute()) {
         queueDomUpdate(el, id, 'allowed', '', false);
         return;
       }

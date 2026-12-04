@@ -22,12 +22,15 @@ const els = {
   borderlineFloor: document.getElementById('borderlineFloor'),
   maxNoise: document.getElementById('maxNoise'),
   minSignalScore: document.getElementById('minSignalScore'),
+  siteX: document.getElementById('siteX'),
+  siteLinkedIn: document.getElementById('siteLinkedIn'),
   allowMatchingTopic: document.getElementById('allowMatchingTopic'),
   escalateBorderline: document.getElementById('escalateBorderline'),
   showTopicBadge: document.getElementById('showTopicBadge'),
   showFocusCard: document.getElementById('showFocusCard'),
   filterHomeFeedOnly: document.getElementById('filterHomeFeedOnly'),
   blockVideoReels: document.getElementById('blockVideoReels'),
+  testPlatform: document.getElementById('testPlatform'),
   testText: document.getElementById('testText'),
   btnRunTest: document.getElementById('btnRunTest'),
   testOutput: document.getElementById('testOutput'),
@@ -108,6 +111,8 @@ function populateForm(settings) {
   els.showFocusCard.checked = Boolean(settings.showFocusCard);
   els.filterHomeFeedOnly.checked = settings.filterHomeFeedOnly !== false;
   els.blockVideoReels.checked = settings.blockVideoReels !== false;
+  els.siteX.checked = settings.sites?.x !== false;
+  els.siteLinkedIn.checked = settings.sites?.linkedin !== false;
 }
 
 function collectFormSettings() {
@@ -128,6 +133,10 @@ function collectFormSettings() {
     showFocusCard: els.showFocusCard.checked,
     filterHomeFeedOnly: els.filterHomeFeedOnly.checked,
     blockVideoReels: els.blockVideoReels.checked,
+    sites: {
+      x: els.siteX.checked,
+      linkedin: els.siteLinkedIn.checked,
+    },
     apiKeys: {
       typesafe: els.keyTypesafe.value.trim(),
       openrouter: els.keyOpenrouter.value.trim(),
@@ -163,7 +172,7 @@ async function saveCurrentForm() {
     });
     if (resp?.ok) {
       populateForm(resp.settings);
-      const extra = resp.cacheCleared ? ' Cache cleared so open X tabs re-screen with the new rubric.' : '';
+      const extra = resp.cacheCleared ? ' Cache cleared so open X and LinkedIn tabs re-screen with the new rubric.' : '';
       showStatus(`Settings saved.${extra}`);
       await refreshCacheCount();
     } else {
@@ -241,6 +250,7 @@ els.btnRunTest.addEventListener('click', async () => {
   try {
     const resp = await chrome.runtime.sendMessage({
       type: 'TEST_CLASSIFIER',
+      platform: els.testPlatform.value,
       text: els.testText.value,
       settingsOverride: collectFormSettings(),
     });
@@ -302,7 +312,7 @@ els.btnExportJson.addEventListener('click', () => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'x-signal-filter-rubric.json';
+  a.download = 'signal-filter-rubric.json';
   a.click();
   URL.revokeObjectURL(url);
   showStatus('Exported rubric JSON (API keys excluded for safety).');

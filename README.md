@@ -6,9 +6,9 @@ Zero-server ($0/mo hosting) system that pairs **full device lockdown** with **AI
 - **Android (Xiaomi HyperOS):** Kotlin WebView APK (`com.focus.signalbrowser`) + **OwnDroid** (Device Owner DPC) + **RethinkDNS** (Always-On Per-App Lockdown VPN) + **NextDNS** (OTA Global Private DNS). See [docs/android.md](docs/android.md).
 - **macOS:** Native Swift/AppKit `WKWebView` app (`SignalBrowser.app`) + **`signal-daemon`** (local DNS blocker + authenticated HTTP `CONNECT` proxy) + `.mobileconfig` browser policies + kernel `pf` rules + `focusadmin` account separation. See [docs/macos.md](docs/macos.md).
 
-### Standalone Zero-Lockdown X Signal Filters (X Only)
+### Standalone Zero-Lockdown Signal Filters
 - **Patched Native X Android APK (`x-android-piko/`):** Patches the official native X Android app (`com.twitter.android`) via Morphe CLI + Crimera's Piko patches plus a custom DEX Home-feed-only AI content filter and video auto-scroll/swipe lock—no Device Owner, VPN, or DNS lockdown required. See [x-android-piko/README.md](x-android-piko/README.md).
-- **Chrome Extension (`x-filter-extension/`):** Self-contained Manifest V3 extension for Chrome/Chromium (and standalone Chrome Mac app mode) that filters your logged-in `x.com` Home feed, blocks ads/distractions, and pins a native Signal Filter card in the right sidebar—no macOS daemon, proxy, or system lockdown required. See [x-filter-extension/README.md](x-filter-extension/README.md).
+- **Chrome Extension for X & LinkedIn (`signal-filter-extension/`):** Self-contained Manifest V3 extension for Chrome/Chromium (and standalone Chrome Mac app mode) that filters your logged-in `x.com` and `linkedin.com` Home feeds, blocks ads/distractions, and pins a native Signal Filter card in the right sidebar—no macOS daemon, proxy, or system lockdown required. See [signal-filter-extension/README.md](signal-filter-extension/README.md).
 
 All targets share **one single source of truth** for AI screening under `config/criteria.yaml` and root `.env`, while the Android and macOS lockdown stacks also share `config/blocklist.yaml` through the unified CLI (`focus.py`).
 
@@ -41,7 +41,7 @@ focus-lockdown/
 │   ├── build.py                 # MacBook build, sign & optional ADB install CLI
 │   ├── patcher/                 # dexlib2 post-Piko bytecode injector & APK repacker
 │   └── runtime/                 # Injected Java AI filter, classifier client & SQLite verdict cache
-├── x-filter-extension/          # Standalone MV3 Chrome extension for x.com (desktop / Mac app mode)
+├── signal-filter-extension/     # Standalone MV3 Chrome extension for X & LinkedIn (desktop / Mac app mode)
 │   ├── README.md                # Extension features, setup & rubric sync guide
 │   ├── sync_defaults.py         # Optional read-only sync from .env & config/criteria.yaml
 │   └── extension/               # Unpacked MV3 extension (load this folder in chrome://extensions)
@@ -70,7 +70,7 @@ NEXTDNS_PROFILE_ID=...      # NextDNS 6-char profile ID
 OWNDROID_API_KEY=...        # Enables `python3 focus.py android sync-packages` via OwnDroid ApiReceiver
 ```
 
-API keys are injected at build/sync time (Android `BuildConfig`, macOS `GeneratedSecrets.swift`, `x-android-piko` `SignalConfig.java`, and `x-filter-extension` `local_defaults.json`) and are never committed to git.
+API keys are injected at build/sync time (Android `BuildConfig`, macOS `GeneratedSecrets.swift`, `x-android-piko` `SignalConfig.java`, and `signal-filter-extension` `local_defaults.json`) and are never committed to git.
 
 ### 2. `config/blocklist.yaml` (Shared Domains & Android Apps)
 
@@ -124,21 +124,21 @@ thresholds:
   escalate_borderline: false           # Escalate borderline items to fallback LLM if true
 
 topics:
-  AI: Artificial intelligence, LLMs, machine learning, agents, neural networks, AI tools or demos
-  Science: Physics, biology, chemistry, mathematics, neuroscience, scientific discoveries
-  Research: Academic papers, preprints, benchmarks, experiments, technical explainers, PhD or lab research
-  Tech: Software engineering, coding, systems, developer tools, hardware, tech news
-  Startups: Startups, business strategy, entrepreneurship, venture funding, grants, product launches, indie building
-  Opportunities: Scholarships, fellowships, research grants, internships, job vacancies, hiring announcements, competitions, and career or academic opportunities
+  AI: Artificial intelligence, LLMs, machine learning, NLP, AI agents, neural networks, RAG, multimodal AI, AI tools or demos
+  Science: Physics, biology, chemistry, mathematics, neuroscience, scientific discoveries, science communication
+  Research: Academic papers, preprints, benchmarks, experiments, computational communication, computational social science, digital media, fact-checking, misinformation, AI in research or education, calls for papers, PhD or lab research
+  Tech: Software engineering, full-stack development, coding, systems, data engineering, developer tools, hardware, tech news
+  Startups: Startups, business strategy, entrepreneurship, venture funding, accelerators, residencies, product launches, indie building
+  Opportunities: Job vacancies, hiring announcements, and openings in AI engineering, machine learning, software engineering, data science, research scientist or engineer, visiting researcher, research assistant, lecturer, or founding engineer roles; scholarships, fellowships, research grants, calls for papers, internships, competitions, and career or academic opportunities
   Other: Everything else outside AI, science, research, tech, startups, business, and career/academic opportunities
 
 signal_criteria:
-  - Low signal, superficial filler, clickbait, meme, or spam
-  - Medium signal, interesting update, useful link, commentary, opportunity announcement, or practical demo
-  - High signal, deep technical insight, original research, substantive business analysis, or high-value opportunity
+  - "Low signal: superficial filler, clickbait, meme, spam, generic motivational platitude, engagement bait, complaining, venting, ranting, or petty/judgmental/cynical/snarky commentary (julid, nyinyir, sambat, sindir)"
+  - "Medium signal: interesting update, useful link, substantive commentary, job vacancy or opportunity announcement, call for papers, or practical demo"
+  - "High signal: deep technical insight, original research, rigorous benchmark or engineering breakdown, substantive business analysis, or high-value career/academic/research opportunity"
 
-include_instructions: AI, machine learning, science, research, software engineering, tech news, startups, business, funding, grants, scholarships, fellowships, job vacancies, hiring, or career and academic opportunities
-exclude_instructions: Drama, politics, ragebait, celebrity gossip, mindless memes, clickbait, or shallow engagement farming
+include_instructions: AI, LLMs, AI agents, machine learning, NLP, data science, software engineering, full-stack engineering, tech news, science, academic research, computational communication, digital media, fact-checking, science communication, AI in research or education, startups, venture funding, accelerators, research grants, scholarships, fellowships, calls for papers, and job vacancies or hiring announcements for AI, ML, research, data science, software engineering, or academic roles
+exclude_instructions: 'Drama, politics, ragebait, celebrity gossip, mindless memes, clickbait, shallow engagement farming or bait questions (e.g. "agree?", "setuju gak?", "menurut kalian?", "comment X to get PDF"), generic motivational quotes, humblebrags, performative corporate platitudes, unrelated sales pitches, complaining, venting, ranting, workplace/HR/salary gripes, or petty, judgmental, shady, spiteful, snarky, passive-aggressive, or cynical posts mocking or policing others (including Bahasa Indonesia julid, nyinyir, sambat, ngeluh, sindir, or curhat posts)'
 ```
 
 ---
@@ -186,9 +186,9 @@ exclude_instructions: Drama, politics, ragebait, celebrity gossip, mindless meme
    ```bash
    python3 x-android-piko/build.py --install
    ```
-5. **Push to Chrome Extension (`x-filter-extension`):**
+5. **Push to Chrome Extension (`signal-filter-extension`):**
    ```bash
-   python3 x-filter-extension/sync_defaults.py
+   python3 signal-filter-extension/sync_defaults.py
    ```
    Then open the extension's **Settings & Rubric** page and click **Sync Repo Config** (no extension reload needed; you can also edit and save the rubric directly inside Chrome).
 
@@ -319,18 +319,18 @@ adb logcat -s XSignalFilter
 
 ---
 
-## Standalone X Signal Filter — Chrome Extension (`x-filter-extension`)
+## Standalone Signal Filter — Chrome Extension for X & LinkedIn (`signal-filter-extension`)
 
-Self-contained Manifest V3 extension for Chrome (and Brave / Arc / Edge, including Chrome's **Save and share → Install X…** standalone Mac app mode) that filters your logged-in `x.com` feed without any macOS daemon, proxy, or lockdown profile. Reads `.env` and `config/criteria.yaml` read-only via `sync_defaults.py`. See [x-filter-extension/README.md](x-filter-extension/README.md) for full details.
+Self-contained Manifest V3 extension for Chrome (and Brave / Arc / Edge, including Chrome's **Save and share → Install…** standalone Mac app mode) that filters your logged-in `x.com` and `linkedin.com` feeds without any macOS daemon, proxy, or lockdown profile. Reads `.env` and `config/criteria.yaml` read-only via `sync_defaults.py`. See [signal-filter-extension/README.md](signal-filter-extension/README.md) for full details.
 
 ### Highlights
-- **Home-Feed-Only AI Screening (default):** Screens `/` and `/home` using the same **Jev → OpenRouter → Gemini Flash** chain (6-way concurrency + `chrome.storage.local` cache up to 5,000 entries, 30-day pruning, auto-cleared on rubric changes), leaving profiles, search, threads (`/status/`), bookmarks, and lists unfiltered.
-- **Instant Ad Removal & Zero Blank Gaps:** Frame-0 CSS + DOM detection collapses promoted posts and reply ads without API calls, and shrinks hidden tweets to `1px` so X's virtualizer pulls remaining posts up seamlessly.
-- **Pinned Right-Sidebar Signal Card & In-Browser Controls:** Replaces Trending / Who to Follow with a native X-themed Signal Filter card, plus toolbar controls to pause AI filtering, toggle **Peek Hidden Posts**, test prompts in a **Live Classifier Sandbox**, and import/export rubrics.
+- **Multi-Platform Home-Feed AI Screening (default):** Screens X (`/` and `/home`) and LinkedIn (`/` and `/feed`) using the same **Jev → OpenRouter → Gemini Flash** chain (6-way concurrency + `chrome.storage.local` cache up to 5,000 entries, 30-day pruning, auto-cleared on rubric changes)—leaving profiles, LinkedIn Jobs, Messaging, search, and opened threads unfiltered.
+- **Instant Ad Removal & Zero Blank Gaps:** Frame-0 CSS + DOM detection hides promoted/sponsored posts on X and LinkedIn (plus LinkedIn display ads and puzzle promos) without API calls.
+- **Native Right-Sidebar Signal Card & In-Browser Controls:** Pins an X-themed card matched to X's Search pill width on X and a sticky LinkedIn-themed card (replacing LinkedIn News/Puzzles) in LinkedIn's right rail, plus toolbar controls, per-site switches, **Peek Hidden Posts**, and a **Live Classifier Sandbox** for both platforms.
 
 ### Quick Setup
 ```bash
 # Optional: seed API keys & rubric from root .env and config/criteria.yaml
-python3 x-filter-extension/sync_defaults.py
+python3 signal-filter-extension/sync_defaults.py
 ```
-Then open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select `x-filter-extension/extension`.
+Then open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select `signal-filter-extension/extension`.

@@ -8,10 +8,16 @@ import {
 } from '../shared/defaults.js';
 import { classifyItem } from '../shared/classifier.js';
 
-const PRUNE_ALARM = 'xf-prune-cache';
+const PRUNE_ALARM = 'sf-prune-cache';
 const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 5000;
 const MAX_CONCURRENCY = 6;
+const SUPPORTED_TAB_URLS = [
+  'https://x.com/*',
+  'https://twitter.com/*',
+  'https://www.linkedin.com/*',
+  'https://linkedin.com/*',
+];
 
 // Serializes chrome.storage.local cache writes within an active SW turn so concurrent verdicts don't clobber each other.
 const pendingCacheWrites = [];
@@ -50,7 +56,7 @@ async function flushCacheWrites() {
       }
     }
   } catch (err) {
-    console.warn('[X Signal Filter] cache write error:', err);
+    console.warn('[Signal Filter] cache write error:', err);
   } finally {
     isFlushingCache = false;
   }
@@ -103,10 +109,10 @@ async function pruneCache() {
   return Object.keys(trimmed).length;
 }
 
-async function broadcastToXTabs(message) {
+async function broadcastToSupportedTabs(message) {
   try {
     const tabs = await chrome.tabs.query({
-      url: ['https://x.com/*', 'https://twitter.com/*'],
+      url: SUPPORTED_TAB_URLS,
     });
     await Promise.all(
       tabs.map(async (tab) => {
@@ -119,14 +125,16 @@ async function broadcastToXTabs(message) {
       })
     );
   } catch (err) {
-    console.warn('[X Signal Filter] broadcast failed:', err);
+    console.warn('[Signal Filter] broadcast failed:', err);
   }
 }
 
 async function updateBadgeForTab(tabId, stats, settings) {
   if (!tabId) return;
   try {
-    if (!settings.enabled) {
+    const platform = stats?.platform === 'linkedin' ? 'linkedin' : 'x';
+    const siteEnabled = settings.sites?.[platform] !== false;
+    if (!settings.enabled || !siteEnabled) {
       await chrome.action.setBadgeText({ tabId, text: 'OFF' });
       await chrome.action.setBadgeBackgroundColor({ tabId, color: '#536471' });
       return;
@@ -138,8 +146,9 @@ async function updateBadgeForTab(tabId, stats, settings) {
     }
     const hiddenTotal = Number(stats?.hidden || 0) + Number(stats?.ads || 0);
     const label = hiddenTotal > 999 ? '999+' : hiddenTotal > 0 ? String(hiddenTotal) : '';
+    const color = platform === 'linkedin' ? '#0a66c2' : '#1d9bf0';
     await chrome.action.setBadgeText({ tabId, text: label });
-    await chrome.action.setBadgeBackgroundColor({ tabId, color: '#1d9bf0' });
+    await chrome.action.setBadgeBackgroundColor({ tabId, color });
   } catch {
     // Tab may have closed
   }
@@ -160,11 +169,13 @@ async function runWithConcurrency(items, workerFn) {
 async function handleClassifyBatch(items, tabId) {
   const settings = await ensureInitialized();
   const hasKey = hasAnyApiKey(settings);
+  const platform = items[0]?.platform === 'linkedin' ? 'linkedin' : 'x';
+  const siteEnabled = settings.sites?.[platform] !== false;
 
-  if (!settings.enabled || !hasKey) {
+  if (!settings.enabled || !siteEnabled || !hasKey) {
     return {
       verdicts: [],
-      disabled: !settings.enabled,
+      disabled: !settings.enabled || !siteEnabled,
       missingKey: !hasKey,
     };
   }
@@ -218,7 +229,7 @@ async function handleClassifyBatch(items, tabId) {
         });
         await enqueueCachePut(resolvedForCache);
       } catch (err) {
-        console.warn('[X Signal Filter] batch classification error:', err);
+        console.warn('[Signal Filter] batch classification error:', err);
       }
     })();
   }
@@ -291,7 +302,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           }
           await chrome.storage.local.set(writes);
 
-          await broadcastToXTabs({
+          await broadcastToSupportedTabs({
             type: 'SETTINGS_UPDATED',
             settings: merged,
             hasKey: hasAnyApiKey(merged),
@@ -312,7 +323,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           if (!localDefaults) {
             sendResponse({
               ok: false,
-              error: 'local_defaults.json not found. Run python3 x-filter-extension/sync_defaults.py first.',
+              error: 'local_defaults.json not found. Run python3 signal-filter-extension/sync_defaults.py first.',
             });
             return;
           }
@@ -324,7 +335,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             [STORAGE_KEYS.RUBRIC_HASH]: nextHash,
             [STORAGE_KEYS.CACHE]: {},
           });
-          await broadcastToXTabs({
+          await broadcastToSupportedTabs({
             type: 'SETTINGS_UPDATED',
             settings: merged,
             hasKey: hasAnyApiKey(merged),
@@ -354,6 +365,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               STORAGE_KEYS.TAB_STATS
             );
             allStats[tabId] = {
+              platform: message.stats?.platform === 'linkedin' ? 'linkedin' : 'x',
               kept: Number(message.stats?.kept || 0),
               hidden: Number(message.stats?.hidden || 0),
               ads: Number(message.stats?.ads || 0),
@@ -389,7 +401,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
         case 'CLEAR_CACHE': {
           await chrome.storage.local.set({ [STORAGE_KEYS.CACHE]: {} });
-          await broadcastToXTabs({ type: 'CACHE_CLEARED' });
+          await broadcastToSupportedTabs({ type: 'CACHE_CLEARED' });
           sendResponse({ ok: true });
           return;
         }
@@ -402,12 +414,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             sendResponse({ ok: false, error: 'Add at least one API key first.' });
             return;
           }
-          const sampleText =
-            String(message.text || '').trim() ||
-            '@karpathy: New deep-dive on LLM tokenization edge cases and byte-level BPE trade-offs.';
+          const platform = message.platform === 'linkedin' ? 'linkedin' : 'x';
+          const defaultSample =
+            platform === 'linkedin'
+              ? 'We are hiring a Senior AI Engineer & Research Scientist (LLMs, agents, full-stack Python/TypeScript) to work on applied AI systems. Remote-friendly.'
+              : '@karpathy: New deep-dive on LLM tokenization edge cases and byte-level BPE trade-offs.';
+          const sampleText = String(message.text || '').trim() || defaultSample;
           const started = performance.now();
           const verdict = await classifyItem(
-            { id: 'x:test', platform: 'x', text: sampleText },
+            { id: `${platform}:test`, platform, text: sampleText },
             settings
           );
           const elapsedMs = Math.round(performance.now() - started);
@@ -419,7 +434,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           sendResponse({ ok: false, error: `Unknown message type: ${message?.type}` });
       }
     } catch (err) {
-      console.error('[X Signal Filter] message handler error:', err);
+      console.error('[Signal Filter] message handler error:', err);
       sendResponse({ ok: false, error: String(err?.message || err) });
     }
   })();

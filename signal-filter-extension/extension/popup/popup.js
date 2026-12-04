@@ -1,4 +1,5 @@
 const els = {
+  siteBadge: document.getElementById('siteBadge'),
   statusPill: document.getElementById('statusPill'),
   keyBanner: document.getElementById('keyBanner'),
   statKept: document.getElementById('statKept'),
@@ -17,6 +18,7 @@ const els = {
 
 let currentSettings = null;
 let currentHasKey = false;
+let currentPlatform = null;
 
 function showToast(msg) {
   els.toast.textContent = msg;
@@ -24,8 +26,17 @@ function showToast(msg) {
 
 function renderStatus(settings, hasKey) {
   els.keyBanner.hidden = hasKey;
-  if (!settings.enabled) {
-    els.statusPill.textContent = 'Paused';
+  const siteDisabled = currentPlatform && settings.sites?.[currentPlatform] === false;
+
+  if (currentPlatform) {
+    els.siteBadge.hidden = false;
+    els.siteBadge.textContent = currentPlatform === 'linkedin' ? 'LinkedIn' : 'X';
+  } else {
+    els.siteBadge.hidden = true;
+  }
+
+  if (!settings.enabled || siteDisabled) {
+    els.statusPill.textContent = siteDisabled ? 'Site Off' : 'Paused';
     els.statusPill.className = 'pill pill-muted';
   } else if (!hasKey) {
     els.statusPill.textContent = 'No API Key';
@@ -91,7 +102,7 @@ async function loadState() {
           liveStats = pageResp.stats;
         }
       } catch {
-        // Active tab is not an X tab
+        // Active tab is not an X or LinkedIn tab
       }
     }
 
@@ -100,10 +111,12 @@ async function loadState() {
       tabId,
     });
     if (resp?.ok) {
+      const effectiveStats = liveStats || resp.stats;
+      currentPlatform = effectiveStats?.platform || null;
       currentSettings = resp.settings;
       currentHasKey = resp.hasKey;
       renderStatus(currentSettings, currentHasKey);
-      renderStats(liveStats || resp.stats, resp.cacheSize);
+      renderStats(effectiveStats, resp.cacheSize);
     }
   } catch (err) {
     showToast(`Failed to load status: ${err?.message || err}`);

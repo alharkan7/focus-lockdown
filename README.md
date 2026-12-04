@@ -1,11 +1,16 @@
-# Focus Lockdown — Cross-Device Lockdown & Curated Feed (`SignalBrowser`)
+# Focus Lockdown — Cross-Device Lockdown & Curated Feeds
 
-Zero-server ($0/mo hosting) system that blocks distracting social media, apps, and browsers across both **Xiaomi HyperOS (Android)** and **macOS**, while preserving selective, AI-screened access to your real logged-in **X ("For You")** and **YouTube** feeds inside a dedicated, distraction-stripped `SignalBrowser` app.
+Zero-server ($0/mo hosting) system that pairs **full device lockdown** with **AI-screened feeds** for your real logged-in **X ("For You" / "Following")** and **YouTube** accounts—plus two standalone, zero-lockdown **X Signal Filter** options (native patched Android X APK and desktop Chrome Extension).
 
+### Full Lockdown + `SignalBrowser` (X + YouTube)
 - **Android (Xiaomi HyperOS):** Kotlin WebView APK (`com.focus.signalbrowser`) + **OwnDroid** (Device Owner DPC) + **RethinkDNS** (Always-On Per-App Lockdown VPN) + **NextDNS** (OTA Global Private DNS). See [docs/android.md](docs/android.md).
 - **macOS:** Native Swift/AppKit `WKWebView` app (`SignalBrowser.app`) + **`signal-daemon`** (local DNS blocker + authenticated HTTP `CONNECT` proxy) + `.mobileconfig` browser policies + kernel `pf` rules + `focusadmin` account separation. See [docs/macos.md](docs/macos.md).
 
-Both platforms share **one single source of truth** under `config/` (`config/blocklist.yaml`, `config/criteria.yaml`) and root `.env`, controlled through one unified CLI (`focus.py`).
+### Standalone Zero-Lockdown X Signal Filters (X Only)
+- **Patched Native X Android APK (`x-android-piko/`):** Patches the official native X Android app (`com.twitter.android`) via Morphe CLI + Crimera's Piko patches plus a custom DEX Home-feed-only AI content filter and video auto-scroll/swipe lock—no Device Owner, VPN, or DNS lockdown required. See [x-android-piko/README.md](x-android-piko/README.md).
+- **Chrome Extension (`x-filter-extension/`):** Self-contained Manifest V3 extension for Chrome/Chromium (and standalone Chrome Mac app mode) that filters your logged-in `x.com` Home feed, blocks ads/distractions, and pins a native Signal Filter card in the right sidebar—no macOS daemon, proxy, or system lockdown required. See [x-filter-extension/README.md](x-filter-extension/README.md).
+
+All targets share **one single source of truth** for AI screening under `config/criteria.yaml` and root `.env`, while the Android and macOS lockdown stacks also share `config/blocklist.yaml` through the unified CLI (`focus.py`).
 
 ---
 
@@ -31,6 +36,15 @@ focus-lockdown/
 │   ├── signal-daemon/           # Swift local DNS filter (127.0.0.1:53) + CONNECT proxy (127.0.0.1:41937)
 │   ├── sync.py                  # macOS build, verifier & lockdown generator CLI
 │   └── dist/                    # Gitignored compiled binaries, SignalBrowser.app & lockdown bundle
+├── x-android-piko/              # Standalone patched native X Android APK (Morphe + Piko + AI filter)
+│   ├── README.md                # Setup, prerequisites & patching pipeline guide
+│   ├── build.py                 # MacBook build, sign & optional ADB install CLI
+│   ├── patcher/                 # dexlib2 post-Piko bytecode injector & APK repacker
+│   └── runtime/                 # Injected Java AI filter, classifier client & SQLite verdict cache
+├── x-filter-extension/          # Standalone MV3 Chrome extension for x.com (desktop / Mac app mode)
+│   ├── README.md                # Extension features, setup & rubric sync guide
+│   ├── sync_defaults.py         # Optional read-only sync from .env & config/criteria.yaml
+│   └── extension/               # Unpacked MV3 extension (load this folder in chrome://extensions)
 └── docs/
     ├── android.md               # Xiaomi HyperOS architecture & implementation spec
     └── macos.md                 # macOS architecture & implementation spec
@@ -56,7 +70,7 @@ NEXTDNS_PROFILE_ID=...      # NextDNS 6-char profile ID
 OWNDROID_API_KEY=...        # Enables `python3 focus.py android sync-packages` via OwnDroid ApiReceiver
 ```
 
-API keys are injected at compile time (Android `BuildConfig` / macOS `GeneratedSecrets.swift`) and are never committed to git.
+API keys are injected at build/sync time (Android `BuildConfig`, macOS `GeneratedSecrets.swift`, `x-android-piko` `SignalConfig.java`, and `x-filter-extension` `local_defaults.json`) and are never committed to git.
 
 ### 2. `config/blocklist.yaml` (Shared Domains & Android Apps)
 
@@ -70,12 +84,14 @@ banned_packages:                # Android apps hidden via OwnDroid
   - com.revanced.net.revancedmanager
   - com.mi.globalbrowser
   - com.android.browser
+  - com.ninegag.android.app
 
 global_dns_blocks:              # Total ban everywhere (Android NextDNS/RethinkDNS/Chrome + macOS DNS/hosts/.mobileconfig)
   - instagram.com
   - tiktok.com
   - reddit.com
   - redd.it
+  - 9gag.com
   - streamzy.org                # + 40+ pirated movie streaming variants/mirrors (see config/blocklist.yaml)
 
 vpn_per_app_blocks:             # Blocked in all browsers/apps EXCEPT SignalBrowser
@@ -155,17 +171,26 @@ exclude_instructions: Drama, politics, ragebait, celebrity gossip, mindless meme
      ```bash
      python3 focus.py test-classifier
      ```
-2. **Push to Android (~2 seconds; preserves X & YouTube logins and auto-flushes old cached verdicts):**
+2. **Push to Android `SignalBrowser` (~2 seconds; preserves X & YouTube logins and auto-flushes old cached verdicts):**
    ```bash
    python3 focus.py android install --launch
    ```
-3. **Push to macOS (preserves X & YouTube logins and auto-flushes old cached verdicts on relaunch):**
+3. **Push to macOS `SignalBrowser.app` (preserves X & YouTube logins and auto-flushes old cached verdicts on relaunch):**
    ```bash
    python3 focus.py macos build
    # If lockdown is active (from focusadmin):
    sudo bash macos/dist/lockdown/install_lockdown.sh
    ```
    Quit and reopen `SignalBrowser.app` to apply the updated `criteria.json`.
+4. **Push to Patched Native X Android APK (`x-android-piko`, ~4–10 seconds incremental rebuild; preserves login and auto-flushes old cached verdicts):**
+   ```bash
+   python3 x-android-piko/build.py --install
+   ```
+5. **Push to Chrome Extension (`x-filter-extension`):**
+   ```bash
+   python3 x-filter-extension/sync_defaults.py
+   ```
+   Then open the extension's **Settings & Rubric** page and click **Sync Repo Config** (no extension reload needed; you can also edit and save the rubric directly inside Chrome).
 
 ### Hide or unhide an Android app
 
@@ -189,9 +214,10 @@ python3 focus.py android sync-all --launch
 
 ### `SignalBrowser` Features
 - Ultra-slim `26dp` top tab bar with **X**, live counter (`X ✓ · Y ✕ · Z…`), and **YouTube** (long-press a tab to reload; no URL bar, settings, or disable switch).
-- Automatically hides ads (`Ad from ...`, `Promoted`, `Sponsored`, YouTube ad slots), X Explore/Grok/Trending, and YouTube Shorts/comments/up-next recommendations without spending API calls.
+- Automatically hides ads (`Ad from ...`, `Promoted`, `Sponsored`, YouTube ad slots), X Grok/Premium/Trending/Explore timelines (while keeping Search accessible with a balanced 4-tab nav bar), and YouTube Shorts/comments/up-next recommendations without spending API calls.
+- Locks vertical video reel swiping in X's video viewer so the opened video stays playable without endless scrolling, and leaves opened X threads (`/status/<id>`) and `/search` results unfiltered (while still stripping ads).
 - Local SQLite verdict cache (`<2 ms` hits, 30-day pruning, auto-clears when `config/criteria.yaml` changes).
-- Strict `DomainFence` keeps Google/X OAuth inside the app, blocks `/explore`, `/i/grok`, `/shorts`, and `intent://` escapes, and hands off external links (e.g. arXiv/GitHub) to managed Chrome.
+- Strict `DomainFence` keeps Google/X OAuth inside the app, blocks `/i/grok`, `/i/immersive_media_viewer`, `/i/videos`, `/shorts`, and `intent://` escapes, and hands off external links (e.g. arXiv/GitHub) to managed Chrome.
 
 ### Android CLI Reference (`focus.py android` / `android/sync.py`)
 
@@ -264,3 +290,47 @@ python3 focus.py android sync-all --launch
    sudo bash macos/dist/lockdown/rollback_lockdown.sh
    ```
    Then remove **Focus Lockdown** in *System Settings → General → Device Management*.
+
+---
+
+## Standalone X Signal Filter — Patched Native Android APK (`x-android-piko`)
+
+Patches the official native X Android app (`com.twitter.android`, tested on NewX `12.46.1-prod.01`) on your MacBook with Crimera's Piko patches plus our custom AI feed filter—with zero Device Owner, VPN, or DNS lockdown required. Reads `.env` and `config/criteria.yaml` read-only. See [x-android-piko/README.md](x-android-piko/README.md) for prerequisites and full details.
+
+### Highlights
+- **Stage 1 (Morphe CLI + Crimera Piko):** Removes ads, hides *Who to follow*, *Discover more*, and *Premium upsell*, adds Piko keyword filtering, and disables vertical video player scrolling.
+- **Stage 2 (`SignalApkPatcher` + `SignalAiFilter`):** Hooks `NewXTimelineSuccess` to drop rejected posts *before* Compose renders them (zero flash/layout shift) strictly on Home timelines (`FOR_YOU`, `FOLLOWING`, `RANKED_FOLLOWING`, `HOME_SUBSCRIBED`) while leaving profiles, search, threads, bookmarks, and lists unfiltered. Also disables video auto-advance (`isAutoAdvanceEnabled = false`) so finishing one video never auto-plays the next.
+- **Resilient Classifier + Two-Tier Cache:** 6-thread parallel **Jev → OpenRouter → Gemini Flash** calls with L1 in-memory + L2 SQLite caching (`x_signal_verdicts.db`, 30-day TTL, auto-flushed on rubric changes).
+
+### Quick Commands
+```bash
+# Build signed arm64-v8a APK at x-android-piko/dist/x-signal-filtered.apk
+python3 x-android-piko/build.py
+
+# Build and install over USB / Wireless ADB (~4–10s on rubric updates; preserves login)
+python3 x-android-piko/build.py --install
+
+# Specify a base .apkm or force re-running Stage 1 Piko patches
+python3 x-android-piko/build.py --apkm ~/Downloads/com.twitter.android_12.46.1-prod.01.apkm --rebuild-piko
+
+# Inspect live filtering logs
+adb logcat -s XSignalFilter
+```
+
+---
+
+## Standalone X Signal Filter — Chrome Extension (`x-filter-extension`)
+
+Self-contained Manifest V3 extension for Chrome (and Brave / Arc / Edge, including Chrome's **Save and share → Install X…** standalone Mac app mode) that filters your logged-in `x.com` feed without any macOS daemon, proxy, or lockdown profile. Reads `.env` and `config/criteria.yaml` read-only via `sync_defaults.py`. See [x-filter-extension/README.md](x-filter-extension/README.md) for full details.
+
+### Highlights
+- **Home-Feed-Only AI Screening (default):** Screens `/` and `/home` using the same **Jev → OpenRouter → Gemini Flash** chain (6-way concurrency + `chrome.storage.local` cache up to 5,000 entries, 30-day pruning, auto-cleared on rubric changes), leaving profiles, search, threads (`/status/`), bookmarks, and lists unfiltered.
+- **Instant Ad Removal & Zero Blank Gaps:** Frame-0 CSS + DOM detection collapses promoted posts and reply ads without API calls, and shrinks hidden tweets to `1px` so X's virtualizer pulls remaining posts up seamlessly.
+- **Pinned Right-Sidebar Signal Card & In-Browser Controls:** Replaces Trending / Who to Follow with a native X-themed Signal Filter card, plus toolbar controls to pause AI filtering, toggle **Peek Hidden Posts**, test prompts in a **Live Classifier Sandbox**, and import/export rubrics.
+
+### Quick Setup
+```bash
+# Optional: seed API keys & rubric from root .env and config/criteria.yaml
+python3 x-filter-extension/sync_defaults.py
+```
+Then open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select `x-filter-extension/extension`.

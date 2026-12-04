@@ -1,0 +1,10 @@
+vendor/
+work/
+dist/
+*.apk
+*.apkm
+*.keystore
+*.jks
+*.idsig
+.DS_Store
+__pycache__/

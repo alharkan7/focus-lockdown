@@ -8,6 +8,7 @@ Zero-server ($0/mo hosting) system that pairs **full device lockdown** with **AI
 
 ### Standalone Zero-Lockdown Signal Filters
 - **Patched Native X Android APK (`x-android-piko/`):** Patches the official native X Android app (`com.twitter.android`) via Morphe CLI + Crimera's Piko patches plus a custom DEX Home-feed-only AI content filter and video auto-scroll/swipe lock—no Device Owner, VPN, or DNS lockdown required. See [x-android-piko/README.md](x-android-piko/README.md).
+- **Patched Native LinkedIn Android App (`linkedin-android-signal/`):** Patches the official native LinkedIn Android app (`com.linkedin.android`) via a custom SDUI DEX patch (`SduiPagedList.addAll` + `ComponentVisitor`) with Home-feed-only AI content filtering and Promoted/Puzzles/Premium-upsell stripping—no Device Owner, VPN, or DNS lockdown required. See [linkedin-android-signal/README.md](linkedin-android-signal/README.md).
 - **Chrome Extension for X & LinkedIn (`signal-filter-extension/`):** Self-contained Manifest V3 extension for Chrome/Chromium (and standalone Chrome Mac app mode) that filters your logged-in `x.com` and `linkedin.com` Home feeds, blocks ads/distractions, and pins a native Signal Filter card in the right sidebar—no macOS daemon, proxy, or system lockdown required. See [signal-filter-extension/README.md](signal-filter-extension/README.md).
 
 All targets share **one single source of truth** for AI screening under `config/criteria.yaml` and root `.env`, while the Android and macOS lockdown stacks also share `config/blocklist.yaml` through the unified CLI (`focus.py`).
@@ -40,6 +41,11 @@ focus-lockdown/
 │   ├── README.md                # Setup, prerequisites & patching pipeline guide
 │   ├── build.py                 # MacBook build, sign & optional ADB install CLI
 │   ├── patcher/                 # dexlib2 post-Piko bytecode injector & APK repacker
+│   └── runtime/                 # Injected Java AI filter, classifier client & SQLite verdict cache
+├── linkedin-android-signal/     # Standalone patched native LinkedIn Android app (SDUI DEX + AI filter)
+│   ├── README.md                # Setup, split-APK patching & ADB install guide
+│   ├── build.py                 # Pulls stock splits via ADB, patches base.apk, signs & installs
+│   ├── patcher/                 # dexlib2 SDUI bytecode injector (SduiPagedList + BaseApplication)
 │   └── runtime/                 # Injected Java AI filter, classifier client & SQLite verdict cache
 ├── signal-filter-extension/     # Standalone MV3 Chrome extension for X & LinkedIn (desktop / Mac app mode)
 │   ├── README.md                # Extension features, setup & rubric sync guide
@@ -186,7 +192,11 @@ exclude_instructions: 'Drama, politics, ragebait, celebrity gossip, mindless mem
    ```bash
    python3 x-android-piko/build.py --install
    ```
-5. **Push to Chrome Extension (`signal-filter-extension`):**
+5. **Push to Patched Native LinkedIn Android App (`linkedin-android-signal`, ~5–10 seconds incremental rebuild; preserves login and auto-flushes old cached verdicts):**
+   ```bash
+   python3 linkedin-android-signal/build.py --install
+   ```
+6. **Push to Chrome Extension (`signal-filter-extension`):**
    ```bash
    python3 signal-filter-extension/sync_defaults.py
    ```

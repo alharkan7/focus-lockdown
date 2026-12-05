@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
 Read-only helper that copies API keys from ../.env and the screening rubric from
-../config/criteria.yaml into extension/local_defaults.json (gitignored).
+../config/criteria.yaml into unpacked/local_defaults.json (gitignored).
 
-Does NOT modify any file outside signal-filter-extension/.
+Does NOT modify any file outside extension/.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent
 PARENT_REPO = ROOT.parent
 ENV_PATH = PARENT_REPO / ".env"
 CRITERIA_PATH = PARENT_REPO / "config" / "criteria.yaml"
-OUT_PATH = ROOT / "extension" / "local_defaults.json"
+OUT_PATH = ROOT / "unpacked" / "local_defaults.json"
 
 
 def parse_dotenv(path: Path) -> dict[str, str]:

@@ -2,7 +2,7 @@
 
 Self-contained MacBook build pipeline that patches the **official native LinkedIn Android app** (`com.linkedin.android`, tested on `4.1.1280` `arm64-v8a` splits) with our Home-feed-only AI content filter and Promoted/Puzzles/Premium-upsell stripping—with zero Device Owner, VPN, or DNS lockdown required.
 
-Reads `../.env` and `../config/criteria.yaml` read-only and never modifies any files outside `linkedin-android-signal/`.
+Reads `../../.env` and `../../config/criteria.yaml` read-only and never modifies any files outside `android-patches/linkedin/`.
 
 ---
 
@@ -25,13 +25,13 @@ LinkedIn Android renders its Home feed (`ForYouFeed` / `MainFeed`) through its J
 
 ```bash
 # Pull stock splits from USB (cached in work/stock/), patch, zipalign & v3-sign all splits in dist/
-python3 linkedin-android-signal/build.py
+python3 android-patches/linkedin/build.py
 
 # Build and install over USB (preserves login on subsequent rubric updates)
-python3 linkedin-android-signal/build.py --install
+python3 android-patches/linkedin/build.py --install
 
 # First-time install only (replaces Play Store signature)
-python3 linkedin-android-signal/build.py --install --replace-stock
+python3 android-patches/linkedin/build.py --install --replace-stock
 ```
 
 ### First-Time Install Notes
@@ -39,16 +39,16 @@ python3 linkedin-android-signal/build.py --install --replace-stock
 - **Tap "Install"** if Xiaomi HyperOS shows the on-screen *Install via USB* prompt.
 - **Disable Play Store auto-update** for LinkedIn so Play Store doesn't overwrite your patched build.
 - **Sign in with email + password (+ 2FA)** (*"Continue with Google"* typically fails on re-signed APKs).
-- **Rollback to stock anytime:** `adb uninstall com.linkedin.android && adb install-multiple --no-incremental linkedin-android-signal/work/stock/*.apk`.
+- **Rollback to stock anytime:** `adb uninstall com.linkedin.android && adb install-multiple --no-incremental android-patches/linkedin/work/stock/*.apk`.
 
 ---
 
 ## Fast Rubric Updates (~5–10 seconds)
 
-Because the 3 untouched split APKs (`arm64_v8a`, `en`, `xxhdpi`) stay cached and signing reuses `work/li-signal-local.keystore`, editing `../config/criteria.yaml` and running:
+Because the 3 untouched split APKs (`arm64_v8a`, `en`, `xxhdpi`) stay cached and signing reuses `work/li-signal-local.keystore`, editing `../../config/criteria.yaml` and running:
 
 ```bash
-python3 linkedin-android-signal/build.py --install
+python3 android-patches/linkedin/build.py --install
 ```
 
 recompiles only `SignalAiFilter`, patches `base.apk`, and updates in-place—preserving your LinkedIn login and automatically clearing cached verdicts for the new rubric hash.

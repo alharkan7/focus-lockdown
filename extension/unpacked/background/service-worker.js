@@ -323,7 +323,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           if (!localDefaults) {
             sendResponse({
               ok: false,
-              error: 'local_defaults.json not found. Run python3 signal-filter-extension/sync_defaults.py first.',
+              error: 'local_defaults.json not found. Run python3 extension/sync_defaults.py first.',
             });
             return;
           }

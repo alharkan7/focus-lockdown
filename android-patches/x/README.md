@@ -2,7 +2,7 @@
 
 Self-contained MacBook build pipeline that patches the **official native X Android app** (`com.twitter.android`, NewX `12.46.1-prod.01`) with Crimera's Piko patches plus our custom Home-feed-only AI content filter and video auto-scroll lock—with zero Device Owner / VPN / DNS lockdown required.
 
-Reads `../.env` and `../config/criteria.yaml` read-only and never modifies any files outside `x-android-piko/`.
+Reads `../../.env` and `../../config/criteria.yaml` read-only and never modifies any files outside `android-patches/x/`.
 
 ---
 
@@ -26,7 +26,7 @@ Reads `../.env` and `../config/criteria.yaml` read-only and never modifies any f
 ## Project Layout
 
 ```text
-x-android-piko/
+android-patches/x/
 ├── README.md
 ├── .gitignore                   # Ignores vendor/, work/, dist/, keystores, APKs, secrets
 ├── build.py                     # MacBook build + sign + optional ADB install CLI
@@ -61,14 +61,14 @@ Generated at build time (all gitignored):
 ## Build & Install
 
 ```bash
-# Build signed APK at x-android-piko/dist/x-signal-filtered.apk
-python3 x-android-piko/build.py
+# Build signed APK at android-patches/x/dist/x-signal-filtered.apk
+python3 android-patches/x/build.py
 
 # Build and install directly over USB / Wireless ADB (preserves login on updates)
-python3 x-android-piko/build.py --install
+python3 android-patches/x/build.py --install
 
 # Use a specific base .apkm or force re-running Stage 1 Piko patches
-python3 x-android-piko/build.py --apkm ~/Downloads/com.twitter.android_12.46.1-prod.01.apkm --rebuild-piko
+python3 android-patches/x/build.py --apkm ~/Downloads/com.twitter.android_12.46.1-prod.01.apkm --rebuild-piko
 ```
 
 ### First-Time Install Notes
@@ -81,10 +81,10 @@ python3 x-android-piko/build.py --apkm ~/Downloads/com.twitter.android_12.46.1-p
 
 ## Fast Rubric Updates (~4–10 seconds)
 
-Because Stage 1 (`work/piko-base.apk`) is cached and signing reuses `work/x-signal-local.keystore`, editing `../config/criteria.yaml` and running:
+Because Stage 1 (`work/piko-base.apk`) is cached and signing reuses `work/x-signal-local.keystore`, editing `../../config/criteria.yaml` and running:
 
 ```bash
-python3 x-android-piko/build.py --install
+python3 android-patches/x/build.py --install
 ```
 
 recompiles only the ~26 KB `SignalAiFilter` DEX, re-injects, signs, and updates the app in-place via `adb install -r`—preserving your X login and automatically flushing cached verdicts for the new rubric hash.

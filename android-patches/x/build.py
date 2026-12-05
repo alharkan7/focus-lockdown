@@ -4,9 +4,9 @@ Builds a patched official X (NewX) Android APK combining:
   1. Crimera's Piko patches (Remove ads, Hide who to follow, Hide Discover more,
      Hide premium upsell, Disable video player scrolling, Filter posts by keyword) via Morphe CLI
   2. Our custom Home-feed-only AI content filter (Jev -> OpenRouter -> Gemini Flash + SQLite cache)
-     synced read-only from ../.env and ../config/criteria.yaml.
+     synced read-only from ../../.env and ../../config/criteria.yaml.
 
-Does NOT modify any file outside x-android-piko/.
+Does NOT modify any file outside android-patches/x/.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parent
-PARENT_REPO = ROOT.parent
+PARENT_REPO = ROOT.parent.parent
 VENDOR_DIR = ROOT / "vendor"
 WORK_DIR = ROOT / "work"
 DIST_DIR = ROOT / "dist"

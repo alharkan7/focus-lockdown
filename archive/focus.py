@@ -17,7 +17,8 @@ import importlib.util
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+ARCHIVE_DIR = Path(__file__).resolve().parent
+ROOT = ARCHIVE_DIR.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
@@ -34,8 +35,8 @@ def _load_platform_module(name: str, path: Path):
 
 
 def main() -> None:
-    android_cli = _load_platform_module("focus_android_sync", ROOT / "android/sync.py")
-    macos_cli = _load_platform_module("focus_macos_sync", ROOT / "macos/sync.py")
+    android_cli = _load_platform_module("focus_android_sync", ARCHIVE_DIR / "android-lockdown/sync.py")
+    macos_cli = _load_platform_module("focus_macos_sync", ARCHIVE_DIR / "macos-lockdown/sync.py")
 
     parser = argparse.ArgumentParser(
         prog="focus.py",

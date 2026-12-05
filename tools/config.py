@@ -12,11 +12,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_DIR = ROOT / "config"
 CRITERIA_YAML = CONFIG_DIR / "criteria.yaml"
-BLOCKLIST_YAML = CONFIG_DIR / "blocklist.yaml"
 ENV_FILE = ROOT / ".env"
 
-ANDROID_DIR = ROOT / "android"
-MACOS_DIR = ROOT / "macos"
+ARCHIVE_DIR = ROOT / "archive"
+BLOCKLIST_YAML = ARCHIVE_DIR / "blocklist.yaml"
+ANDROID_DIR = ARCHIVE_DIR / "android-lockdown"
+MACOS_DIR = ARCHIVE_DIR / "macos-lockdown"
 
 
 def load_env() -> dict[str, str]:
@@ -139,3 +140,7 @@ def test_classifier() -> None:
             )
         )
         print(f"[{label}] ({dt}ms) allow={allow} topic={topic} rel={rel:.2f} noise={noise:.2f} sig={sig:.2f}")
+
+
+if __name__ == "__main__":
+    test_classifier()

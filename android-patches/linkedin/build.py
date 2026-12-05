@@ -3,7 +3,7 @@
 Builds a patched official LinkedIn Android app (com.linkedin.android) with:
   - Home-feed-only AI content filter (Jev -> OpenRouter -> Gemini Flash + SQLite cache)
   - Promoted/Sponsored, Puzzles, and Premium Upsell removal (Home feed & Notifications)
-  - Synced read-only from ../.env and ../config/criteria.yaml
+  - Synced read-only from ../../.env and ../../config/criteria.yaml
 
 Pulls stock split APKs directly from a connected Android phone via ADB (cached under work/stock/),
 patches base.apk DEX bytecode, zipaligns & signs all splits with a persistent local keystore,
@@ -26,7 +26,7 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parent
-PARENT_REPO = ROOT.parent
+PARENT_REPO = ROOT.parent.parent
 WORK_DIR = ROOT / "work"
 STOCK_DIR = WORK_DIR / "stock"
 DIST_DIR = ROOT / "dist"
@@ -90,7 +90,7 @@ def find_android_jar(sdk: Path) -> Path:
 
 
 def find_dexlib2_jar() -> Path:
-    shared_morphe = PARENT_REPO / "x-android-piko" / "vendor" / "morphe-cli.jar"
+    shared_morphe = PARENT_REPO / "android-patches" / "x" / "vendor" / "morphe-cli.jar"
     if shared_morphe.exists():
         return shared_morphe
     local_vendor = ROOT / "vendor"

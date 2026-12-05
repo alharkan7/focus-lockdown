@@ -10,22 +10,22 @@ __pycache__/
 .venv/
 *.iml
 
-# Android build outputs, local config, generated assets & vendored APKs
-android/signal-browser/local.properties
-android/signal-browser/secrets.properties
-android/signal-browser/.gradle/
-android/signal-browser/.kotlin/
-android/signal-browser/.idea/
-android/signal-browser/build/
-android/signal-browser/app/build/
-android/signal-browser/app/src/main/assets/criteria.json
-android/vendor/
+# Archived Android lockdown build outputs, local config, generated assets & vendored APKs
+archive/android-lockdown/signal-browser/local.properties
+archive/android-lockdown/signal-browser/secrets.properties
+archive/android-lockdown/signal-browser/.gradle/
+archive/android-lockdown/signal-browser/.kotlin/
+archive/android-lockdown/signal-browser/.idea/
+archive/android-lockdown/signal-browser/build/
+archive/android-lockdown/signal-browser/app/build/
+archive/android-lockdown/signal-browser/app/src/main/assets/criteria.json
+archive/android-lockdown/vendor/
 
-# macOS Swift build outputs, generated secrets & lockdown artifacts
-macos/.build/
-macos/dist/
-macos/signal-browser/.build/
-macos/signal-browser/Sources/SignalBrowser/GeneratedSecrets.swift
-macos/signal-browser/Sources/SignalBrowser/Resources/criteria.json
-macos/signal-browser/Sources/SignalBrowser/Resources/blocklist.json
-macos/signal-daemon/.build/
+# Archived macOS Swift build outputs, generated secrets & lockdown artifacts
+archive/macos-lockdown/.build/
+archive/macos-lockdown/dist/
+archive/macos-lockdown/signal-browser/.build/
+archive/macos-lockdown/signal-browser/Sources/SignalBrowser/GeneratedSecrets.swift
+archive/macos-lockdown/signal-browser/Sources/SignalBrowser/Resources/criteria.json
+archive/macos-lockdown/signal-browser/Sources/SignalBrowser/Resources/blocklist.json
+archive/macos-lockdown/signal-daemon/.build/

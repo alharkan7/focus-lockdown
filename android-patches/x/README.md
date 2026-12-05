@@ -17,7 +17,8 @@ Reads `../../.env` and `../../config/criteria.yaml` read-only and never modifies
    - `NewX: Disable video player scrolling` (promoted to default ON in Stage 2)
 2. **Stage 2 — Custom DEX Patch (`SignalApkPatcher` + `SignalAiFilter`):**
    - **Home-Feed-Only AI Filter:** Hooks `NewXTimelineSuccess.<init>(timelineType, timelineItems, ...)` to run Piko's ad/clutter filter everywhere, then applies AI screening **only** when `timelineType` is `FOR_YOU`, `FOLLOWING`, `RANKED_FOLLOWING`, or `HOME_SUBSCRIBED`—leaving profiles, search results, threads, bookmarks, and lists unfiltered.
-   - **Zero Flash / Zero Layout Shift:** Rejected posts are dropped from NewX's immutable timeline list *before* Compose renders them.
+   - **Remove "Videos for you" / Video Carousels (Home Feed):** Strips horizontal/grid video recommendation modules (`MediaShort` modules, `CompactCarousel`, `VerticalGrid`, and `"Videos for you"` header/metadata modules) on Home timelines before AI classification and before Compose renders them—leaving profile media grids and normal conversation threads untouched.
+   - **Zero Flash / Zero Layout Shift:** Rejected posts and video carousels are dropped from NewX's immutable timeline list *before* Compose renders them.
    - **Resilient Classifier + Two-Tier Cache:** Runs 6-thread parallel **Jev (Typesafe System-1) → OpenRouter → Gemini Flash** calls backed by an L1 in-memory `ConcurrentHashMap` + L2 SQLite cache (`x_signal_verdicts.db`, 30-day TTL, auto-clears whenever `../config/criteria.yaml` changes).
    - **Video Auto-Scroll & Swipe Lock (1 video still playable):** Forces `PersistentVideoSettings.isAutoAdvanceEnabled = false` so finishing a video never auto-advances to the next one, and flips Piko's `disable_video_scrolling` default to ON so vertical reel swiping is blocked while full playback controls remain active.
 

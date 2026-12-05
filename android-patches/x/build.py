@@ -98,18 +98,14 @@ def find_android_jar(sdk: Path) -> Path:
     raise SystemExit(f"Could not locate android.jar under {platforms}")
 
 
-def find_default_apkm() -> Path:
+def find_default_apkm() -> Path | None:
     downloads = Path.home() / "Downloads"
     matches = sorted(
         downloads.glob("com.twitter.android_*.apkm"),
         key=lambda p: p.stat().st_mtime,
         reverse=True,
     )
-    if not matches:
-        raise SystemExit(
-            "No com.twitter.android_*.apkm found in ~/Downloads. Pass --apkm <path> explicitly."
-        )
-    return matches[0]
+    return matches[0] if matches else None
 
 
 def ensure_vendor_bins() -> tuple[Path, Path]:
@@ -237,17 +233,30 @@ final class SignalConfig {{
     return cfg
 
 
-def build_piko_base(morphe_cli: Path, piko_mpp: Path, apkm_path: Path, out_apk: Path, force_rebuild: bool) -> None:
+def build_piko_base(
+    morphe_cli: Path, piko_mpp: Path, apkm_path: Path | None, out_apk: Path, force_rebuild: bool
+) -> None:
     meta_file = out_apk.with_suffix(".meta.json")
-    apkm_sig = f"{apkm_path.name}:{apkm_path.stat().st_size}:{int(apkm_path.stat().st_mtime)}:{piko_mpp.stat().st_size}"
+    apkm_sig = (
+        f"{apkm_path.name}:{apkm_path.stat().st_size}:{int(apkm_path.stat().st_mtime)}:{piko_mpp.stat().st_size}"
+        if apkm_path is not None
+        else None
+    )
     if not force_rebuild and out_apk.exists() and meta_file.exists():
         try:
             meta = json.loads(meta_file.read_text(encoding="utf-8"))
-            if meta.get("sig") == apkm_sig and meta.get("patches") == DEFAULT_PIKO_PATCHES:
+            patches_ok = meta.get("patches") == DEFAULT_PIKO_PATCHES
+            if patches_ok and (apkm_sig is None or meta.get("sig") == apkm_sig):
                 print(f"Reusing cached Piko base APK: {out_apk.relative_to(ROOT)}")
                 return
         except Exception:
             pass
+
+    if apkm_path is None:
+        raise SystemExit(
+            "No com.twitter.android_*.apkm found in ~/Downloads and cached piko-base.apk cannot be reused. "
+            "Pass --apkm <path> explicitly."
+        )
 
     cmd = [
         "java",

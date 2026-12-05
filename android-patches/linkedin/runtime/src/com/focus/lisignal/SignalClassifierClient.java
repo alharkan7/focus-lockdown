@@ -237,14 +237,18 @@ final class SignalClassifierClient {
     private static Verdict decideVerdict(double relevance, double noise, double signalScore, String topic, String provider) {
         String safeTopic = (topic != null && !topic.trim().isEmpty()) ? topic.trim() : "Other";
         boolean topicMatched = SignalConfig.ALLOW_MATCHING_TOPIC && !"other".equalsIgnoreCase(safeTopic);
+        double highSignalFloor = Math.max(SignalConfig.MIN_SIGNAL_SCORE, 1.45);
+        double minBodySignal = 0.35;
         boolean allow;
         if (noise > SignalConfig.MAX_NOISE) {
             allow = false;
-        } else if (topicMatched && (relevance >= SignalConfig.BORDERLINE_FLOOR || signalScore >= 0.15)) {
-            allow = true;
+        } else if (signalScore < minBodySignal) {
+            allow = false;
         } else if (relevance >= SignalConfig.MIN_RELEVANCE) {
             allow = true;
-        } else if (signalScore >= SignalConfig.MIN_SIGNAL_SCORE) {
+        } else if (topicMatched && relevance >= SignalConfig.BORDERLINE_FLOOR) {
+            allow = true;
+        } else if (signalScore >= highSignalFloor) {
             allow = true;
         } else {
             allow = false;

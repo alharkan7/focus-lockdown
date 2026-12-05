@@ -14,7 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 final class SignalVerdictCache {
     private static final String TAG = "LiSignalFilter";
     private static final String DB_NAME = "li_signal_verdicts.db";
-    private static final int DB_VERSION = 1;
+    private static final int DB_VERSION = 3;
     private static final String PREFS_NAME = "li_signal_meta";
     private static final String KEY_CONFIG_HASH = "config_hash";
     private static final long TTL_MS = 30L * 24L * 60L * 60L * 1000L;

@@ -12,7 +12,18 @@ import com.linkedin.sdui.TransformContext;
 import com.linkedin.sdui.viewdata.ComponentProperties;
 import com.linkedin.sdui.viewdata.SduiComponentViewData;
 import com.linkedin.sdui.viewdata.accessibility.ComponentVisitor;
+import com.linkedin.sdui.viewdata.action.ActionListViewData;
+import com.linkedin.sdui.viewdata.action.NavigateToUrlActionViewData;
+import com.linkedin.sdui.viewdata.button.ButtonViewData;
+import com.linkedin.sdui.viewdata.layout.BackFillingColumnViewData;
+import com.linkedin.sdui.viewdata.layout.BackFillingRowViewData;
+import com.linkedin.sdui.viewdata.layout.FlowRowViewData;
+import com.linkedin.sdui.viewdata.paging.DefaultObservableList;
+import com.linkedin.sdui.viewdata.paging.PagedList;
+import com.linkedin.sdui.viewdata.template.ViewRefViewData;
+import com.linkedin.sdui.viewdata.text.LocalizedTextData;
 import com.linkedin.sdui.viewdata.text.TextModelViewData;
+import com.linkedin.sdui.viewdata.text.TextModelViewDataKt;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -45,8 +56,8 @@ import proto.sdui.components.core.text.TextModel;
 public final class SignalAiFilter {
     private static final String TAG = "LiSignalFilter";
     private static final int CLASSIFIER_THREADS = 6;
-    private static final int MAX_TEXT_CHARS = 750;
-    private static final int MAX_VISITED_NODES = 320;
+    private static final int MAX_TEXT_CHARS = 900;
+    private static final int MAX_VISITED_NODES = 800;
     private static final int MAX_ASYNC_EMPTY_RETRIES = 3;
 
     private static final Pattern URN_PATTERN = Pattern.compile(
@@ -58,7 +69,8 @@ public final class SignalAiFilter {
             "like", "comment", "repost", "send", "share", "follow", "+ follow", "following",
             "connect", "more", "...more", "…more", "see more", "show more", "see translation",
             "suka", "komentar", "posting ulang", "kirim", "ikuti", "+ ikuti", "mengikuti",
-            "selengkapnya", "lihat terjemahan", "1st", "2nd", "3rd", "3rd+", "•", "·"
+            "selengkapnya", "lihat terjemahan", "1st", "2nd", "3rd", "3rd+", "•", "·",
+            "like button", "comment button", "repost button", "send button"
     ));
 
     private static final SignalVerdictCache CACHE = new SignalVerdictCache();
@@ -83,6 +95,103 @@ public final class SignalAiFilter {
         });
     }
 
+    public static boolean shouldAllowAddItem(
+            final SduiPagedList pagedList,
+            final int index,
+            final SduiComponentViewData item,
+            final boolean flag
+    ) {
+        if (!SignalConfig.ENABLED || pagedList == null || item == null) {
+            return true;
+        }
+        try {
+            if (appContext != null) {
+                CACHE.ensureInitialized(appContext);
+            }
+
+            final FeedContext feedCtx = inspectFeedContext(pagedList);
+            if (!feedCtx.isHomeFeed && SignalConfig.HOME_FEED_ONLY) {
+                if (feedCtx.isNotifications) {
+                    ExtractedItem info = extractComponent(item);
+                    if (info.isAdOrClutter) {
+                        Log.i(TAG, "addItem screen=" + feedCtx.label + " DROP AD (" + info.adReason + ")");
+                        return false;
+                    }
+                } else {
+                    Log.d(TAG, "addItem SKIP non-home screen=" + feedCtx.label + " cls=" + item.getClass().getSimpleName());
+                }
+                return true;
+            }
+            if (feedCtx.isExcludedScreen) {
+                return true;
+            }
+
+            final ExtractedItem info = extractComponent(item);
+            if (info.isAdOrClutter) {
+                Log.i(TAG, "addItem screen=" + feedCtx.label + " DROP AD (" + info.adReason + ") cls="
+                        + item.getClass().getSimpleName() + " id=" + info.itemId + " text=" + snippet(info.text, 90));
+                return false;
+            }
+            if (info.isStructural) {
+                Log.d(TAG, "addItem screen=" + feedCtx.label + " STRUCT cls=" + item.getClass().getSimpleName()
+                        + " id=" + info.itemId + " len=" + info.text.length() + " text=" + snippet(info.text, 90));
+                return true;
+            }
+
+            SignalVerdictCache.CachedVerdict cached = CACHE.get(info.itemId);
+            if (cached != null) {
+                Log.i(TAG, "addItem screen=" + feedCtx.label + " CACHE " + (cached.allow ? "KEEP" : "HIDE")
+                        + " topic=" + cached.topic + " id=" + info.itemId + " text=" + snippet(info.text, 90));
+                return cached.allow;
+            }
+
+            if (!SignalClassifierClient.hasAnyKey() || info.text.length() < 12) {
+                return true;
+            }
+
+            boolean isMainThread = Looper.getMainLooper().getThread() == Thread.currentThread();
+            if (isMainThread) {
+                EXECUTOR.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            SignalClassifierClient.Verdict v = SignalClassifierClient.classify(info.itemId, info.text);
+                            Map<String, SignalClassifierClient.Verdict> map = Collections.singletonMap(info.itemId, v);
+                            CACHE.putBatch(map);
+                            logVerdict("addItem ASYNC", feedCtx.label, info, v);
+                            if (v == null || v.allow) {
+                                MAIN_HANDLER.post(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        try {
+                                            List snap = pagedList.snapshot();
+                                            int maxIdx = snap != null ? snap.size() : 0;
+                                            int safeIdx = Math.max(0, Math.min(index, maxIdx));
+                                            pagedList.addItem(safeIdx, item, flag);
+                                        } catch (Throwable t) {
+                                            Log.w(TAG, "Main-thread addItem re-insert failed: " + t.getMessage());
+                                        }
+                                    }
+                                });
+                            }
+                        } catch (Throwable t) {
+                            Log.w(TAG, "Async addItem classification error: " + t.getMessage());
+                        }
+                    }
+                });
+                return false;
+            }
+
+            SignalClassifierClient.Verdict v = SignalClassifierClient.classify(info.itemId, info.text);
+            CACHE.putBatch(Collections.singletonMap(info.itemId, v));
+            logVerdict("addItem SYNC", feedCtx.label, info, v);
+            return v == null || v.allow;
+        } catch (Throwable t) {
+            Log.e(TAG, "shouldAllowAddItem failed (fail-open): " + t.getMessage(), t);
+            return true;
+        }
+    }
+
     public static Collection filterCollection(SduiPagedList pagedList, Collection items) {
         if (!SignalConfig.ENABLED || pagedList == null || items == null || items.isEmpty()) {
             return items;
@@ -97,6 +206,7 @@ public final class SignalAiFilter {
                 if (feedCtx.isNotifications) {
                     return stripPromotedOnly(items, feedCtx);
                 }
+                Log.d(TAG, "addAll SKIP non-home screen=" + feedCtx.label + " count=" + items.size());
                 return items;
             }
             if (feedCtx.isExcludedScreen) {
@@ -122,11 +232,13 @@ public final class SignalAiFilter {
                 ExtractedItem info = extractComponent(comp);
                 if (info.isAdOrClutter) {
                     adDropped++;
+                    Log.i(TAG, "AD DROP (" + info.adReason + ") id=" + info.itemId + " text=" + snippet(info.text, 90));
                     extracted.add(info);
                     continue;
                 }
                 if (info.isStructural) {
                     structuralKept++;
+                    Log.d(TAG, "STRUCT KEEP id=" + info.itemId + " len=" + info.text.length() + " text=" + snippet(info.text, 80));
                     extracted.add(info);
                     continue;
                 }
@@ -135,6 +247,8 @@ public final class SignalAiFilter {
                     info.cachedVerdict = cached;
                     if (cached.allow) cacheHitKeep++;
                     else cacheHitDrop++;
+                    Log.i(TAG, "CACHE " + (cached.allow ? "KEEP" : "HIDE") + " topic=" + cached.topic
+                            + " id=" + info.itemId + " text=" + snippet(info.text, 90));
                 } else if (SignalClassifierClient.hasAnyKey() && info.text.length() >= 12) {
                     toClassify.put(info.itemId, info.text);
                 } else {
@@ -186,6 +300,7 @@ public final class SignalAiFilter {
                     if (ei.cachedVerdict.allow) kept.add(ei.raw);
                 } else {
                     SignalClassifierClient.Verdict v = freshVerdicts.get(ei.itemId);
+                    logVerdict("SYNC", feedCtx.label, ei, v);
                     if (v == null || v.allow) {
                         kept.add(ei.raw);
                         apiKeep++;
@@ -195,7 +310,7 @@ public final class SignalAiFilter {
                 }
             }
 
-            Log.i(TAG, "screen=" + feedCtx.label + " [BG sync] total=" + rawList.size()
+            Log.i(TAG, "screen=" + feedCtx.label + " [" + (isMainThread ? "MAIN cache" : "BG sync") + "] total=" + rawList.size()
                     + " ads=" + adDropped + " struct=" + structuralKept
                     + " keep=" + (cacheHitKeep + apiKeep) + " hide=" + (cacheHitDrop + apiDrop)
                     + " newApi=" + toClassify.size());
@@ -243,6 +358,7 @@ public final class SignalAiFilter {
                     int hidden = 0;
                     for (ExtractedItem ei : deferred) {
                         SignalClassifierClient.Verdict v = verdicts.get(ei.itemId);
+                        logVerdict("ASYNC", screenLabel, ei, v);
                         if (v == null || v.allow) {
                             allowed.add(ei.raw);
                         } else {
@@ -380,17 +496,15 @@ public final class SignalAiFilter {
     private static ExtractedItem extractComponent(SduiComponentViewData root) {
         final LinkedHashSet<String> textParts = new LinkedHashSet<>();
         final String[] foundUrn = new String[1];
-        final boolean[] foundAd = new boolean[1];
+        final String[] foundAdReason = new String[1];
         final boolean[] foundStructuralMarker = new boolean[1];
         final int[] visitedCount = new int[1];
         final IdentityHashMap<Object, Boolean> seenNodes = new IdentityHashMap<>();
 
-        inspectProperties(root, foundUrn, foundAd, foundStructuralMarker);
-
         ComponentVisitor visitor = new ComponentVisitor() {
             @Override
             public void visitAction(List actions) {
-                // No-op
+                inspectActionList(actions, foundAdReason);
             }
 
             @Override
@@ -398,14 +512,7 @@ public final class SignalAiFilter {
                 if (children == null || visitedCount[0] >= MAX_VISITED_NODES) return;
                 try {
                     Object res = children.invoke();
-                    if (res instanceof Iterable) {
-                        for (Object child : (Iterable) res) {
-                            visitNode(child, this, seenNodes, visitedCount, foundUrn, foundAd, foundStructuralMarker);
-                            if (visitedCount[0] >= MAX_VISITED_NODES) break;
-                        }
-                    } else if (res instanceof SduiComponentViewData) {
-                        visitNode(res, this, seenNodes, visitedCount, foundUrn, foundAd, foundStructuralMarker);
-                    }
+                    visitChildObject(res, this, seenNodes, visitedCount, textParts, foundUrn, foundAdReason, foundStructuralMarker);
                 } catch (Throwable ignored) {
                 }
             }
@@ -415,35 +522,44 @@ public final class SignalAiFilter {
                 if (childFlow == null || visitedCount[0] >= MAX_VISITED_NODES) return;
                 try {
                     Object child = childFlow.getValue();
-                    visitNode(child, this, seenNodes, visitedCount, foundUrn, foundAd, foundStructuralMarker);
+                    visitChildObject(child, this, seenNodes, visitedCount, textParts, foundUrn, foundAdReason, foundStructuralMarker);
                 } catch (Throwable ignored) {
                 }
             }
 
             @Override
             public void visitText(TextModelViewData tmvd) {
-                extractTextModelViewData(tmvd, textParts, foundAd);
+                extractTextModelViewData(tmvd, textParts, foundAdReason, true);
             }
         };
 
-        try {
-            seenNodes.put(root, Boolean.TRUE);
-            visitedCount[0]++;
-            root.accept(visitor);
-        } catch (Throwable ignored) {
-        }
+        visitNode(root, visitor, seenNodes, visitedCount, textParts, foundUrn, foundAdReason, foundStructuralMarker);
 
-        // Reflection fallback if ComponentVisitor yielded very little text (e.g. BackFillingColumnViewData)
-        if (textParts.size() < 2 && !foundAd[0]) {
+        // Reflection fallback if ComponentVisitor yielded very little text
+        if (textParts.size() < 3 && foundAdReason[0] == null) {
             IdentityHashMap<Object, Boolean> reflSeen = new IdentityHashMap<>();
-            int[] reflBudget = new int[]{90};
-            extractViaReflection(root, 0, reflSeen, reflBudget, textParts, foundUrn, foundAd);
+            int[] reflBudget = new int[]{140};
+            extractViaReflection(root, 0, reflSeen, reflBudget, textParts, foundUrn, foundAdReason);
         }
 
-        if (foundAd[0]) {
-            return ExtractedItem.ad(root);
+        String cleanText = joinCleanText(textParts);
+
+        if (foundAdReason[0] != null) {
+            return ExtractedItem.ad(root, foundUrn[0], cleanText, foundAdReason[0]);
         }
 
+        if (foundStructuralMarker[0] && foundUrn[0] == null && cleanText.length() < 120) {
+            return ExtractedItem.keepStructural(root, cleanText);
+        }
+        if (foundUrn[0] == null && cleanText.length() < 28) {
+            return ExtractedItem.keepStructural(root, cleanText);
+        }
+
+        String itemId = foundUrn[0] != null ? foundUrn[0] : ("li:h:" + hashText(cleanText));
+        return ExtractedItem.post(root, itemId, cleanText);
+    }
+
+    private static String joinCleanText(LinkedHashSet<String> textParts) {
         StringBuilder sb = new StringBuilder();
         for (String part : textParts) {
             if (isUiNoiseToken(part)) continue;
@@ -455,16 +571,39 @@ public final class SignalAiFilter {
         if (cleanText.length() > MAX_TEXT_CHARS) {
             cleanText = cleanText.substring(0, MAX_TEXT_CHARS);
         }
+        return cleanText;
+    }
 
-        if (foundStructuralMarker[0] && foundUrn[0] == null) {
-            return ExtractedItem.keepStructural(root);
+    private static void visitChildObject(
+            Object res,
+            ComponentVisitor visitor,
+            IdentityHashMap<Object, Boolean> seen,
+            int[] visitedCount,
+            LinkedHashSet<String> textParts,
+            String[] foundUrn,
+            String[] foundAdReason,
+            boolean[] foundStructuralMarker
+    ) {
+        if (res == null || visitedCount[0] >= MAX_VISITED_NODES) return;
+        if (res instanceof SduiComponentViewData) {
+            visitNode(res, visitor, seen, visitedCount, textParts, foundUrn, foundAdReason, foundStructuralMarker);
+        } else if (res instanceof DefaultObservableList) {
+            try {
+                List snap = ((DefaultObservableList) res).snapshot();
+                if (snap != null) {
+                    for (Object child : snap) {
+                        visitNode(child, visitor, seen, visitedCount, textParts, foundUrn, foundAdReason, foundStructuralMarker);
+                        if (visitedCount[0] >= MAX_VISITED_NODES) break;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        } else if (res instanceof Iterable) {
+            for (Object child : (Iterable) res) {
+                visitNode(child, visitor, seen, visitedCount, textParts, foundUrn, foundAdReason, foundStructuralMarker);
+                if (visitedCount[0] >= MAX_VISITED_NODES) break;
+            }
         }
-        if (foundUrn[0] == null && cleanText.length() < 28) {
-            return ExtractedItem.keepStructural(root);
-        }
-
-        String itemId = foundUrn[0] != null ? foundUrn[0] : ("li:h:" + hashText(cleanText));
-        return ExtractedItem.post(root, itemId, cleanText);
     }
 
     private static void visitNode(
@@ -472,8 +611,9 @@ public final class SignalAiFilter {
             ComponentVisitor visitor,
             IdentityHashMap<Object, Boolean> seen,
             int[] visitedCount,
+            LinkedHashSet<String> textParts,
             String[] foundUrn,
-            boolean[] foundAd,
+            String[] foundAdReason,
             boolean[] foundStructuralMarker
     ) {
         if (!(node instanceof SduiComponentViewData) || seen.containsKey(node)) return;
@@ -481,7 +621,33 @@ public final class SignalAiFilter {
         seen.put(node, Boolean.TRUE);
         visitedCount[0]++;
         SduiComponentViewData comp = (SduiComponentViewData) node;
-        inspectProperties(comp, foundUrn, foundAd, foundStructuralMarker);
+
+        inspectProperties(comp, textParts, foundUrn, foundAdReason, foundStructuralMarker);
+
+        // Handle components whose accept() skips child containers, templates, or button text/actions
+        try {
+            if (comp instanceof ViewRefViewData) {
+                visitNode(((ViewRefViewData) comp).templateRoot, visitor, seen, visitedCount,
+                        textParts, foundUrn, foundAdReason, foundStructuralMarker);
+                return;
+            }
+            if (comp instanceof ButtonViewData) {
+                ButtonViewData btn = (ButtonViewData) comp;
+                extractTextModelViewData(btn.textModelViewData, textParts, foundAdReason, false);
+                inspectSingleActionList(btn.actionListViewData, foundAdReason);
+            } else if (comp instanceof BackFillingColumnViewData) {
+                visitChildObject(((BackFillingColumnViewData) comp).components, visitor, seen, visitedCount,
+                        textParts, foundUrn, foundAdReason, foundStructuralMarker);
+            } else if (comp instanceof BackFillingRowViewData) {
+                visitChildObject(((BackFillingRowViewData) comp).components, visitor, seen, visitedCount,
+                        textParts, foundUrn, foundAdReason, foundStructuralMarker);
+            } else if (comp instanceof FlowRowViewData) {
+                visitChildObject(((FlowRowViewData) comp).components, visitor, seen, visitedCount,
+                        textParts, foundUrn, foundAdReason, foundStructuralMarker);
+            }
+        } catch (Throwable ignored) {
+        }
+
         try {
             comp.accept(visitor);
         } catch (Throwable ignored) {
@@ -490,24 +656,114 @@ public final class SignalAiFilter {
 
     private static void inspectProperties(
             SduiComponentViewData comp,
+            LinkedHashSet<String> textParts,
             String[] foundUrn,
-            boolean[] foundAd,
+            String[] foundAdReason,
             boolean[] foundStructuralMarker
     ) {
         try {
             ComponentProperties props = comp.getProperties();
             if (props == null) return;
 
-            checkMetaString(props.semanticKey, foundUrn, foundAd, foundStructuralMarker);
-            checkMetaString(props.key, foundUrn, foundAd, foundStructuralMarker);
-            checkMetaString(props.serverComponentName, foundUrn, foundAd, foundStructuralMarker);
+            checkMetaString(props.semanticKey, foundUrn, foundAdReason, foundStructuralMarker);
+            checkMetaString(props.key, foundUrn, foundAdReason, foundStructuralMarker);
+            checkMetaString(props.serverComponentName, foundUrn, foundAdReason, foundStructuralMarker);
 
-            ViewNameHierarchyNode node = props.currentViewTrackingNode;
-            if (node != null) {
-                checkMetaString(node.entityUrn, foundUrn, foundAd, foundStructuralMarker);
-                if (node.viewSpec != null) {
-                    checkMetaString(node.viewSpec.viewName, foundUrn, foundAd, foundStructuralMarker);
-                    checkMetaString(node.viewSpec.controlName, foundUrn, foundAd, foundStructuralMarker);
+            if (props.debugIdentifiers != null && !props.debugIdentifiers.isEmpty()) {
+                for (Object entryObj : props.debugIdentifiers.entrySet()) {
+                    Map.Entry e = (Map.Entry) entryObj;
+                    if (e.getKey() instanceof String) {
+                        checkMetaString((String) e.getKey(), foundUrn, foundAdReason, foundStructuralMarker);
+                    }
+                    if (e.getValue() instanceof String) {
+                        checkMetaString((String) e.getValue(), foundUrn, foundAdReason, foundStructuralMarker);
+                    }
+                }
+            }
+
+            inspectTrackingNode(props.currentViewTrackingNode, foundUrn, foundAdReason, foundStructuralMarker);
+            inspectTrackingNode(props.parentViewTrackingNode, foundUrn, foundAdReason, foundStructuralMarker);
+
+            if (props.accessibility != null && props.accessibility.label != null) {
+                extractTextModelViewData(props.accessibility.label, textParts, foundAdReason, false);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void inspectTrackingNode(
+            ViewNameHierarchyNode node,
+            String[] foundUrn,
+            String[] foundAdReason,
+            boolean[] foundStructuralMarker
+    ) {
+        if (node == null) return;
+        try {
+            checkMetaString(node.entityUrn, foundUrn, foundAdReason, foundStructuralMarker);
+            checkMetaString(node.contentTrackingId, foundUrn, foundAdReason, foundStructuralMarker);
+            if (node.viewSpec != null) {
+                checkMetaString(node.viewSpec.viewName, foundUrn, foundAdReason, foundStructuralMarker);
+                checkMetaString(node.viewSpec.controlName, foundUrn, foundAdReason, foundStructuralMarker);
+            }
+            if (node.metadataList != null && !node.metadataList.isEmpty()) {
+                for (Object meta : node.metadataList) {
+                    if (meta == null) continue;
+                    String clsName = meta.getClass().getName();
+                    String low = clsName.toLowerCase(Locale.ROOT);
+                    if (low.contains("sponsored") || low.contains("promoted") || low.contains("adtracking")) {
+                        if (foundAdReason[0] == null) {
+                            foundAdReason[0] = "tracking:" + meta.getClass().getSimpleName();
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void inspectActionList(List actions, String[] foundAdReason) {
+        if (actions == null || actions.isEmpty() || foundAdReason[0] != null) return;
+        try {
+            for (Object item : actions) {
+                if (item instanceof ActionListViewData) {
+                    inspectSingleActionList((ActionListViewData) item, foundAdReason);
+                } else {
+                    inspectActionObject(item, foundAdReason);
+                }
+                if (foundAdReason[0] != null) return;
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void inspectSingleActionList(ActionListViewData list, String[] foundAdReason) {
+        if (list == null || foundAdReason[0] != null) return;
+        try {
+            List inner = list.getActions();
+            if (inner == null) return;
+            for (Object act : inner) {
+                inspectActionObject(act, foundAdReason);
+                if (foundAdReason[0] != null) return;
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void inspectActionObject(Object act, String[] foundAdReason) {
+        if (act == null || foundAdReason[0] != null) return;
+        try {
+            String actName = act.getClass().getName().toLowerCase(Locale.ROOT);
+            if (actName.contains("sponsored")) {
+                foundAdReason[0] = "action:" + act.getClass().getSimpleName();
+                return;
+            }
+            if (act instanceof NavigateToUrlActionViewData) {
+                Object navType = ((NavigateToUrlActionViewData) act).navigationType;
+                if (navType != null) {
+                    String navName = navType.getClass().getName().toLowerCase(Locale.ROOT);
+                    if (navName.contains("sponsored")) {
+                        foundAdReason[0] = "nav:" + navType.getClass().getSimpleName();
+                    }
                 }
             }
         } catch (Throwable ignored) {
@@ -517,7 +773,7 @@ public final class SignalAiFilter {
     private static void checkMetaString(
             String raw,
             String[] foundUrn,
-            boolean[] foundAd,
+            String[] foundAdReason,
             boolean[] foundStructuralMarker
     ) {
         if (raw == null || raw.isEmpty()) return;
@@ -528,14 +784,18 @@ public final class SignalAiFilter {
             }
         }
         String low = raw.toLowerCase(Locale.ROOT);
-        if (low.contains("sponsored")
-                || low.contains("promoted")
-                || low.contains("ad_banner")
-                || low.contains("premium_upsell")
-                || low.contains("premiumupsell")
-                || low.contains("games_entry")
-                || low.contains("puzzle_module")) {
-            foundAd[0] = true;
+        if (foundAdReason[0] == null && (
+                low.contains("sponsored")
+                        || low.contains("promoted")
+                        || low.contains("ad_banner")
+                        || low.contains("ad_card")
+                        || low.contains("adcreative")
+                        || low.contains("feed_ad")
+                        || low.contains("premium_upsell")
+                        || low.contains("premiumupsell")
+                        || low.contains("games_entry")
+                        || low.contains("puzzle_module"))) {
+            foundAdReason[0] = "meta:" + snippet(raw, 48);
         }
         if (low.contains("sharebox")
                 || low.contains("share_box")
@@ -549,60 +809,155 @@ public final class SignalAiFilter {
         }
     }
 
-    private static void extractTextModelViewData(TextModelViewData tmvd, LinkedHashSet<String> textParts, boolean[] foundAd) {
+    private static void extractTextModelViewData(
+            TextModelViewData tmvd,
+            LinkedHashSet<String> textParts,
+            String[] foundAdReason,
+            boolean addToBodyText
+    ) {
         if (tmvd == null) return;
         try {
+            List leaves = TextModelViewDataKt.currentTextModels(tmvd);
+            if (leaves != null && !leaves.isEmpty()) {
+                StringBuilder combined = new StringBuilder();
+                for (Object item : leaves) {
+                    if (!(item instanceof TextModelViewData)) continue;
+                    String leafText = readLeafText((TextModelViewData) item);
+                    if (leafText == null || leafText.isEmpty()) continue;
+                    checkAdBadgeText(leafText, foundAdReason);
+                    if (combined.length() > 0 && !endsWithSpace(combined) && !startsWithPunctOrSpace(leafText)) {
+                        combined.append(' ');
+                    }
+                    combined.append(leafText);
+                }
+                if (combined.length() > 0) {
+                    recordText(combined.toString(), textParts, foundAdReason, addToBodyText);
+                    return;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+
+        // Direct fallback if currentTextModels failed or returned empty
+        String leaf = readLeafText(tmvd);
+        if (leaf != null && !leaf.isEmpty()) {
+            recordText(leaf, textParts, foundAdReason, addToBodyText);
+        }
+    }
+
+    private static String readLeafText(TextModelViewData tmvd) {
+        if (tmvd == null) return null;
+        try {
+            if (tmvd.localizedTextData != null) {
+                Object val = tmvd.localizedTextData.getValue();
+                if (val instanceof LocalizedTextData) {
+                    String s = ((LocalizedTextData) val).localizedString;
+                    if (s != null && !s.trim().isEmpty()) return s;
+                } else if (val instanceof String) {
+                    String s = (String) val;
+                    if (!s.trim().isEmpty()) return s;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
             if (tmvd.model != null) {
-                String t = tmvd.model.getText();
-                recordText(t, textParts, foundAd);
+                String s = tmvd.model.getText();
+                if (s != null && !s.trim().isEmpty()) return s;
             }
         } catch (Throwable ignored) {
         }
         try {
             if (tmvd.binding != null) {
                 Object val = tmvd.binding.getValue();
-                if (val instanceof String) {
-                    recordText((String) val, textParts, foundAd);
+                if (val instanceof TextModelViewData && val != tmvd) {
+                    return readLeafText((TextModelViewData) val);
                 } else if (val instanceof TextModel) {
-                    recordText(((TextModel) val).getText(), textParts, foundAd);
+                    String s = ((TextModel) val).getText();
+                    if (s != null && !s.trim().isEmpty()) return s;
+                } else if (val instanceof String) {
+                    String s = (String) val;
+                    if (!s.trim().isEmpty()) return s;
                 }
             }
         } catch (Throwable ignored) {
         }
-        try {
-            if (tmvd.localizedTextData != null) {
-                Object val = tmvd.localizedTextData.getValue();
-                if (val instanceof String) {
-                    recordText((String) val, textParts, foundAd);
-                }
-            }
-        } catch (Throwable ignored) {
+        return null;
+    }
+
+    private static boolean endsWithSpace(StringBuilder sb) {
+        if (sb.length() == 0) return true;
+        return Character.isWhitespace(sb.charAt(sb.length() - 1));
+    }
+
+    private static boolean startsWithPunctOrSpace(String s) {
+        if (s.isEmpty()) return true;
+        char c = s.charAt(0);
+        return Character.isWhitespace(c) || c == '.' || c == ',' || c == ':' || c == ';' || c == '!' || c == '?' || c == ')' || c == ']';
+    }
+
+    private static void recordText(
+            String raw,
+            LinkedHashSet<String> textParts,
+            String[] foundAdReason,
+            boolean addToBodyText
+    ) {
+        if (raw == null) return;
+        String t = raw.replace('\u00a0', ' ').replaceAll("\\s+", " ").trim();
+        if (t.isEmpty()) return;
+
+        if (checkAdBadgeText(t, foundAdReason)) {
+            return;
+        }
+        if (addToBodyText) {
+            textParts.add(t);
         }
     }
 
-    private static void recordText(String raw, LinkedHashSet<String> textParts, boolean[] foundAd) {
-        if (raw == null) return;
-        String t = raw.replaceAll("\\s+", " ").trim();
-        if (t.isEmpty()) return;
+    private static boolean checkAdBadgeText(String raw, String[] foundAdReason) {
+        if (raw == null) return false;
+        String t = raw.replace('\u00a0', ' ').replaceAll("\\s+", " ").trim();
+        if (t.isEmpty() || t.length() > 72) return false;
 
-        // Only treat exact short badge labels as ads/clutter (never trigger on organic posts mentioning "I got promoted")
-        if (t.length() <= 44) {
-            String low = t.toLowerCase(Locale.ROOT);
-            if ("promoted".equals(low)
-                    || "sponsored".equals(low)
-                    || "dipromosikan".equals(low)
-                    || "bersponsor".equals(low)
-                    || low.startsWith("promoted by ")
-                    || low.startsWith("sponsored by ")
-                    || low.startsWith("today's puzzles")
-                    || low.startsWith("today’s puzzles")
-                    || low.startsWith("reactivate premium")
-                    || low.startsWith("try premium")) {
-                foundAd[0] = true;
-                return;
+        String low = t.toLowerCase(Locale.ROOT);
+        if ("promoted".equals(low)
+                || "sponsored".equals(low)
+                || "dipromosikan".equals(low)
+                || "bersponsor".equals(low)
+                || "iklan".equals(low)
+                || "advertisement".equals(low)
+                || low.startsWith("promoted by ")
+                || low.startsWith("promoted ·")
+                || low.startsWith("promoted •")
+                || low.startsWith("promoted |")
+                || low.startsWith("promoted -")
+                || low.endsWith("· promoted")
+                || low.endsWith("• promoted")
+                || low.endsWith("| promoted")
+                || low.startsWith("sponsored by ")
+                || low.startsWith("sponsored ·")
+                || low.startsWith("sponsored •")
+                || low.endsWith("· sponsored")
+                || low.endsWith("• sponsored")
+                || low.startsWith("dipromosikan oleh ")
+                || low.startsWith("dipromosikan ·")
+                || low.startsWith("dipromosikan •")
+                || low.endsWith("· dipromosikan")
+                || low.endsWith("• dipromosikan")
+                || low.startsWith("bersponsor ·")
+                || low.startsWith("bersponsor •")
+                || low.startsWith("today's puzzles")
+                || low.startsWith("today’s puzzles")
+                || low.startsWith("reactivate premium")
+                || low.startsWith("try premium")
+                || low.startsWith("coba premium")
+                || low.startsWith("aktifkan kembali premium")) {
+            if (foundAdReason[0] == null) {
+                foundAdReason[0] = "text:" + t;
             }
+            return true;
         }
-        textParts.add(t);
+        return false;
     }
 
     private static void extractViaReflection(
@@ -612,23 +967,40 @@ public final class SignalAiFilter {
             int[] budget,
             LinkedHashSet<String> textParts,
             String[] foundUrn,
-            boolean[] foundAd
+            String[] foundAdReason
     ) {
-        if (obj == null || depth > 5 || budget[0] <= 0 || seen.containsKey(obj)) return;
+        if (obj == null || depth > 6 || budget[0] <= 0 || seen.containsKey(obj)) return;
         seen.put(obj, Boolean.TRUE);
         budget[0]--;
 
         if (obj instanceof TextModelViewData) {
-            extractTextModelViewData((TextModelViewData) obj, textParts, foundAd);
+            extractTextModelViewData((TextModelViewData) obj, textParts, foundAdReason, true);
+            return;
+        }
+        if (obj instanceof LocalizedTextData) {
+            recordText(((LocalizedTextData) obj).localizedString, textParts, foundAdReason, true);
             return;
         }
         if (obj instanceof TextModel) {
-            recordText(((TextModel) obj).getText(), textParts, foundAd);
+            recordText(((TextModel) obj).getText(), textParts, foundAdReason, true);
             return;
         }
         if (obj instanceof StateFlow) {
             try {
-                extractViaReflection(((StateFlow) obj).getValue(), depth + 1, seen, budget, textParts, foundUrn, foundAd);
+                extractViaReflection(((StateFlow) obj).getValue(), depth + 1, seen, budget, textParts, foundUrn, foundAdReason);
+            } catch (Throwable ignored) {
+            }
+            return;
+        }
+        if (obj instanceof DefaultObservableList) {
+            try {
+                List snap = ((DefaultObservableList) obj).snapshot();
+                if (snap != null) {
+                    for (Object item : snap) {
+                        if (budget[0] <= 0) break;
+                        extractViaReflection(item, depth + 1, seen, budget, textParts, foundUrn, foundAdReason);
+                    }
+                }
             } catch (Throwable ignored) {
             }
             return;
@@ -636,7 +1008,7 @@ public final class SignalAiFilter {
         if (obj instanceof Collection) {
             for (Object item : (Collection) obj) {
                 if (budget[0] <= 0) break;
-                extractViaReflection(item, depth + 1, seen, budget, textParts, foundUrn, foundAd);
+                extractViaReflection(item, depth + 1, seen, budget, textParts, foundUrn, foundAdReason);
             }
             return;
         }
@@ -663,11 +1035,32 @@ public final class SignalAiFilter {
                         if (m.find()) foundUrn[0] = "li:" + m.group(1);
                     }
                 } else {
-                    extractViaReflection(val, depth + 1, seen, budget, textParts, foundUrn, foundAd);
+                    extractViaReflection(val, depth + 1, seen, budget, textParts, foundUrn, foundAdReason);
                 }
             } catch (Throwable ignored) {
             }
         }
+    }
+
+    private static void logVerdict(String mode, String screenLabel, ExtractedItem ei, SignalClassifierClient.Verdict v) {
+        if (v == null) {
+            Log.i(TAG, mode + " KEEP(null) screen=" + screenLabel + " id=" + ei.itemId + " text=" + snippet(ei.text, 110));
+            return;
+        }
+        Log.i(TAG, mode + " " + (v.allow ? "KEEP" : "HIDE")
+                + " topic=" + v.topic
+                + " rel=" + String.format(Locale.US, "%.2f", v.relevanceProb)
+                + " noise=" + String.format(Locale.US, "%.2f", v.noiseProb)
+                + " sig=" + String.format(Locale.US, "%.2f", v.signalScore)
+                + " prov=" + v.provider
+                + " id=" + ei.itemId
+                + " text=" + snippet(ei.text, 110));
+    }
+
+    private static String snippet(String s, int max) {
+        if (s == null) return "";
+        String clean = s.replace('\n', ' ').replace('\r', ' ');
+        return clean.length() <= max ? clean : clean.substring(0, max) + "...";
     }
 
     private static boolean isUiNoiseToken(String text) {
@@ -707,27 +1100,33 @@ public final class SignalAiFilter {
         final String itemId;
         final String text;
         final boolean isAdOrClutter;
+        final String adReason;
         boolean isStructural;
         SignalVerdictCache.CachedVerdict cachedVerdict;
 
-        private ExtractedItem(Object raw, String itemId, String text, boolean isAdOrClutter, boolean isStructural) {
+        private ExtractedItem(Object raw, String itemId, String text, boolean isAdOrClutter, String adReason, boolean isStructural) {
             this.raw = raw;
             this.itemId = itemId;
             this.text = text;
             this.isAdOrClutter = isAdOrClutter;
+            this.adReason = adReason;
             this.isStructural = isStructural;
         }
 
-        static ExtractedItem ad(Object raw) {
-            return new ExtractedItem(raw, null, "", true, false);
+        static ExtractedItem ad(Object raw, String itemId, String text, String reason) {
+            return new ExtractedItem(raw, itemId, text, true, reason, false);
         }
 
         static ExtractedItem keepStructural(Object raw) {
-            return new ExtractedItem(raw, null, "", false, true);
+            return new ExtractedItem(raw, null, "", false, null, true);
+        }
+
+        static ExtractedItem keepStructural(Object raw, String text) {
+            return new ExtractedItem(raw, null, text != null ? text : "", false, null, true);
         }
 
         static ExtractedItem post(Object raw, String itemId, String text) {
-            return new ExtractedItem(raw, itemId, text, false, false);
+            return new ExtractedItem(raw, itemId, text, false, null, false);
         }
     }
 }

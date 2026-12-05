@@ -1,8 +1,11 @@
 import com.android.tools.smali.dexlib2.DexFileFactory;
 import com.android.tools.smali.dexlib2.Opcode;
 import com.android.tools.smali.dexlib2.Opcodes;
+import com.android.tools.smali.dexlib2.builder.Label;
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation;
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11x;
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21t;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c;
 import com.android.tools.smali.dexlib2.iface.ClassDef;
 import com.android.tools.smali.dexlib2.iface.DexFile;
@@ -58,6 +61,7 @@ public final class LinkedInApkPatcher {
 
         int appHooked = 0;
         int pagedListHooked = 0;
+        int pagedListAddItemHooked = 0;
         int maxDexIndex = 1;
         List<ClassDef> relocatedClasses = new ArrayList<>();
         Opcodes targetOpcodes = Opcodes.getDefault();
@@ -95,7 +99,15 @@ public final class LinkedInApkPatcher {
                             dexModified = true;
                             System.out.println("Hooked " + cls.getType() + "->addAll(Collection) (relocated from " + entryName + ")");
                         } else {
-                            newMethods.add(m);
+                            Method hookedAddItem = maybeHookAddItem(m);
+                            if (hookedAddItem != null) {
+                                newMethods.add(hookedAddItem);
+                                pagedListAddItemHooked++;
+                                dexModified = true;
+                                System.out.println("Hooked " + cls.getType() + "->addItem(int, SduiComponentViewData, boolean) (relocated from " + entryName + ")");
+                            } else {
+                                newMethods.add(m);
+                            }
                         }
                     }
                     targetOpcodes = dex.getOpcodes();
@@ -121,6 +133,9 @@ public final class LinkedInApkPatcher {
         }
         if (pagedListHooked != 1) {
             throw new IllegalStateException("Expected exactly 1 hooked SduiPagedList.addAll(Collection), got " + pagedListHooked);
+        }
+        if (pagedListAddItemHooked != 1) {
+            throw new IllegalStateException("Expected exactly 1 hooked SduiPagedList.addItem(int, SduiComponentViewData, boolean), got " + pagedListAddItemHooked);
         }
 
         // Merge compiled SignalAiFilter DEX classes + relocated hooked classes into classes(N+1).dex
@@ -231,6 +246,61 @@ public final class LinkedInApkPatcher {
                 filterRef
         ));
         mutable.addInstruction(1, new BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, p1));
+
+        return new ImmutableMethod(
+                m.getDefiningClass(),
+                m.getName(),
+                m.getParameters(),
+                m.getReturnType(),
+                m.getAccessFlags(),
+                m.getAnnotations(),
+                m.getHiddenApiRestrictions(),
+                mutable
+        );
+    }
+
+    private static Method maybeHookAddItem(Method m) {
+        if (!"addItem".equals(m.getName()) || m.getParameterTypes().size() != 3) return null;
+        if (!"I".equals(m.getParameterTypes().get(0))
+                || !"Lcom/linkedin/sdui/viewdata/SduiComponentViewData;".equals(m.getParameterTypes().get(1))
+                || !"Z".equals(m.getParameterTypes().get(2))) {
+            return null;
+        }
+        MethodImplementation impl = m.getImplementation();
+        if (impl == null) return null;
+
+        int regCount = impl.getRegisterCount();
+        int p0 = regCount - 4; // this (SduiPagedList)
+        int p1 = regCount - 3; // int index
+        int p2 = regCount - 2; // SduiComponentViewData item
+        int p3 = regCount - 1; // boolean flag
+        if (p0 < 1 || p3 > 15) {
+            throw new IllegalStateException("Unexpected registers in SduiPagedList.addItem: regCount=" + regCount);
+        }
+
+        MutableMethodImplementation mutable = new MutableMethodImplementation(impl);
+        ImmutableMethodReference allowRef = new ImmutableMethodReference(
+                SIGNAL_FILTER_CLASS,
+                "shouldAllowAddItem",
+                Arrays.asList(SDUI_PAGED_LIST_CLASS, "I", "Lcom/linkedin/sdui/viewdata/SduiComponentViewData;", "Z"),
+                "Z"
+        );
+
+        // Insert prologue first, then place label on original instruction 0, then insert branch.
+        mutable.addInstruction(0, new BuilderInstruction35c(
+                Opcode.INVOKE_STATIC,
+                4,
+                p0,
+                p1,
+                p2,
+                p3,
+                0,
+                allowRef
+        ));
+        mutable.addInstruction(1, new BuilderInstruction11x(Opcode.MOVE_RESULT, 0));
+        mutable.addInstruction(2, new BuilderInstruction10x(Opcode.RETURN_VOID));
+        Label allowLabel = mutable.newLabelForIndex(3);
+        mutable.addInstruction(2, new BuilderInstruction21t(Opcode.IF_NEZ, 0, allowLabel));
 
         return new ImmutableMethod(
                 m.getDefiningClass(),
